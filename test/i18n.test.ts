@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const src = readFileSync(new URL("../src/i18n.tsx", import.meta.url), "utf8");
+const src = readFileSync(new URL("../src/i18n.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n"); // Windows checkout
 
 function block(lang: string): Record<string, string> {
   const start = src.indexOf(`\n  ${lang}: {\n`);

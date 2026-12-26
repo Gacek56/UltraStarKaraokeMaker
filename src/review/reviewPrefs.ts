@@ -17,6 +17,22 @@ export function storeMidiAuto(on: boolean): void {
     /* sem armazenamento: só não lembra */
   }
 }
+// copy of the previous version before each save: on until the user unticks it
+const BACKUP_KEY = "uskmaker-review-backup";
+export function readBackupPref(): boolean {
+  try {
+    return localStorage.getItem(BACKUP_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function storeBackupPref(on: boolean): void {
+  try {
+    localStorage.setItem(BACKUP_KEY, on ? "1" : "0");
+  } catch {
+    /* no storage: just not remembered */
+  }
+}
 export const CLICK_VOLUME_KEY = "uskmaker-review-click-volume";
 export function readStoredVolume(key: string, fallback: number): number {
   try {

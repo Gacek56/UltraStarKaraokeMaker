@@ -67,6 +67,7 @@ export interface ReviewData {
 export interface SaveResult {
   txtPath: string;
   warnings: string[];
+  backupFile: string | null;
 }
 
 // ---- conversões beat <-> segundos (fórmula oficial do UltraStar:

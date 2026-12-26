@@ -3,7 +3,10 @@ import type { PipelineResult, QueueItem, QueueStatus, SourceMode } from "./types
 // Persistência leve da tela principal (localStorage): preferências e fila.
 export const SETTINGS_KEY = "uskmaker-settings";
 const MOD_KEY = "uskmaker-mod-pl";
-export const WINDOW_KEY = "uskmaker-window";
+// v2: the size saved by older versions (960 px wide) is dropped once, so the
+// wider default applies; it also stored the outer size and restored it as the
+// inner one, which made the window grow a little at every start.
+export const WINDOW_KEY = "uskmaker-window-v2";
 
 export interface PersistedSettings {
   sourceMode: SourceMode;

@@ -24,12 +24,14 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .beatgrid import BeatGrid
 from .build_song import detect_melisma_notes, fold_octave_outliers_to_context, snap_octave_outliers
+from .i18n import set_ui_lang, t
 from .pitch import PitchExtractor
 from .ultrastar_writer import Note
 
@@ -293,6 +295,7 @@ def resolve_package_vocal_audio(out_dir: Path, song_dict: dict) -> Path | None:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    set_ui_lang(os.environ.get("USKMAKER_LANG"))
     parser = argparse.ArgumentParser(description="Re-calcula pitches e score vocal de um pacote UltraStar")
     parser.add_argument("--dir", required=True, help="Diretório do pacote")
     args = parser.parse_args()
@@ -302,13 +305,13 @@ def main() -> int:
     if not in_json.is_file():
         in_json = out_dir / "song_data.json"
     if not in_json.is_file():
-        print(f"Arquivo song_data.json não encontrado em {out_dir}", file=sys.stderr)
+        print(t("repitch.no_song", path=out_dir), file=sys.stderr)
         return 1
 
     song_dict = json.loads(in_json.read_text(encoding="utf-8"))
     audio_path = resolve_package_vocal_audio(out_dir, song_dict)
     if audio_path is None:
-        print(f"Áudio vocal não encontrado em {out_dir}", file=sys.stderr)
+        print(t("repitch.no_audio", path=out_dir), file=sys.stderr)
         return 1
 
     notes = [

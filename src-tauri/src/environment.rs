@@ -234,6 +234,23 @@ pub async fn torch_cuda_available(app: tauri::AppHandle, lang: String) -> Result
     }
 }
 
+/// Command the user can paste in a terminal to run the same setup by hand.
+#[tauri::command]
+pub fn manual_setup_command(app: tauri::AppHandle, lang: String) -> Result<String, String> {
+    let script = resolve_setup_script(&app, &lang)?;
+    Ok(manual_command(&script.display().to_string()))
+}
+
+fn manual_command(script: &str) -> String {
+    // resource_dir() returns \\?\C:\..., which nobody should have to read
+    let script = script.strip_prefix(r"\\?\").unwrap_or(script);
+    if cfg!(windows) {
+        format!("powershell -ExecutionPolicy Bypass -File \"{script}\"")
+    } else {
+        format!("bash \"{script}\"")
+    }
+}
+
 /// Setup in-app do ambiente de IA: roda o script de setup da plataforma
 /// (setup-sidecar.ps1 / setup-sidecar.sh) em modo NÃO interativo e transmite o progresso para a UI via evento
 /// "setup-log". Substitui o passo manual de "clicar com o direito no .ps1"
@@ -277,7 +294,13 @@ pub async fn setup_environment(app: tauri::AppHandle, window: Window, lang: Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{amd_name_from_lspci, amd_name_from_video_controllers};
+    use super::{manual_command, amd_name_from_lspci, amd_name_from_video_controllers};
+
+    #[test]
+    fn manual_command_shows_a_plain_quoted_path() {
+        let cmd = manual_command(r"\\?\C:\Program Files\USKMaker\_up_\scripts\setup-sidecar.ps1");
+        assert!(cmd.ends_with("\"C:\\Program Files\\USKMaker\\_up_\\scripts\\setup-sidecar.ps1\""), "{cmd}");
+    }
 
     #[test]
     fn nome_amd_vem_dos_colchetes_do_lspci() {

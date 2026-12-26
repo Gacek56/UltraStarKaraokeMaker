@@ -17,7 +17,10 @@
         "languages": [
           "English",
           "Polish"
-        ]
+        ],
+        "customLanguageFiles": {
+          "Polish": "nsis-Polish.nsh"
+        }
       }
     },
     "icon": [
@@ -42,7 +45,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {
@@ -59,8 +62,10 @@
     "windows": [
       {
         "title": "USKMaker mod. PL based on 2.15.2",
-        "width": 960,
+        "width": 1280,
         "height": 900,
+        "minWidth": 960,
+        "minHeight": 700,
         "resizable": true,
         "fullscreen": false,
         "useHttpsScheme": true

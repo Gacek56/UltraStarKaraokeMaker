@@ -546,7 +546,7 @@ impl Song {
         }
 
         if title.is_empty() && artist.is_empty() && notes.is_empty() {
-            return Err("Arquivo UltraStar não contém cabeçalhos nem notas válidas".to_string());
+            return Err("Plik UltraStar nie zawiera nagłówków ani prawidłowych nut (no valid headers or notes)".to_string());
         }
 
         if !audio.is_empty() {

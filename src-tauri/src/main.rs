@@ -69,6 +69,7 @@ mod platform;
 mod environment;
 mod tools;
 mod approved_lyrics;
+mod backups;
 mod package;
 
 #[cfg(windows)]
@@ -107,7 +108,11 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "res_dir" => if en { "Could not locate the app's resources folder." } else { "Nie udało się znaleźć folderu zasobów programu." },
         "code_missing" => if en { "Sidecar code not found in the app resources (reinstall USKMaker)." } else { "Brak kodu modułu AI w zasobach programu (zainstaluj USKMaker ponownie)." },
         "localappdata" => if en { "Couldn't locate the user data folder (LOCALAPPDATA on Windows, HOME on Linux is not set)." } else { "Nie udało się znaleźć folderu danych użytkownika (brak LOCALAPPDATA w Windows lub HOME w Linuksie)." },
-        "env_not_setup" => if en { "The AI environment isn't set up yet.\n\nRun the '{script}' script (in the USKMaker install folder) once to install the dependencies. Expected at: {venv}" } else { "Środowisko AI nie jest jeszcze skonfigurowane.\n\nUruchom raz skrypt '{script}' (w folderze instalacji USKMaker), żeby zainstalować składniki. Oczekiwane miejsce: {venv}" },
+        "env_not_setup" => if en { "The AI environment isn't set up yet. Click the button below to download the required components." } else { "Środowisko AI nie jest jeszcze skonfigurowane. Kliknij przycisk poniżej, żeby pobrać potrzebne składniki." },
+        "save_backup_failed" => if en { "The backup copy of '{path}' could not be made: {err}
+Nothing was changed on disk." } else { "Nie udało się zrobić kopii zapasowej '{path}': {err}
+Nic nie zostało zmienione na dysku." },
+        "restore_failed" => if en { "The backup could not be restored ('{path}'): {err}" } else { "Nie udało się przywrócić kopii ('{path}'): {err}" },
         "server_start" => if en { "Error starting the persistent sidecar: {err}" } else { "Błąd uruchamiania modułu AI: {err}" },
         "server_stdin" => if en { "Couldn't get the sidecar's stdin." } else { "Nie udało się połączyć z modułem AI (stdin)." },
         "server_send" => if en { "Error sending the job to the sidecar: {err}" } else { "Błąd wysyłania zadania do modułu AI: {err}" },
@@ -696,26 +701,6 @@ fn finished_package_exists(out_dir: String, artist: String, title: String) -> bo
     finished_txt_path(&out_dir, &artist, &title).is_file()
 }
 
-/// Se a pasta já tem uma música pronta (`<base>.txt`), copia o `.txt` e o
-/// `song_data.json` (o que a tela de revisão abre) para `*.bak` antes da nova
-/// geração sobrescrever os dois. Guarda UMA cópia: a versão de logo antes da
-/// última geração. `.bak` de propósito: o jogo só lê `.txt`, então a cópia
-/// não aparece como música repetida, e a limpeza de auxiliares não apaga
-/// `.bak` (ver is_aux_package_file).
-fn backup_finished_package(out_dir: &Path, base: &str) -> Result<(), (PathBuf, std::io::Error)> {
-    let txt_name = format!("{}.txt", base);
-    if !out_dir.join(&txt_name).is_file() {
-        return Ok(()); // música nova (ou geração anterior que não terminou)
-    }
-    for name in [txt_name.as_str(), "song_data.json"] {
-        let src = out_dir.join(name);
-        if src.is_file() {
-            std::fs::copy(&src, out_dir.join(format!("{}.bak", name))).map_err(|e| (src.clone(), e))?;
-        }
-    }
-    Ok(())
-}
-
 #[tauri::command]
 async fn run_pipeline(
     app: tauri::AppHandle,
@@ -744,11 +729,8 @@ async fn run_pipeline(
     // é a rede de proteção pra quem confirmou sem ler, ou gerou pela fila.
     // Se a cópia falhar, NÃO gera - sobrescrever sem cópia é justamente o
     // que isto existe pra evitar.
-    backup_finished_package(&out_dir, &package_folder).map_err(|(path, e)| {
-        tr(lang, "backup_failed")
-            .replace("{path}", &path.display().to_string())
-            .replace("{err}", &e.to_string())
-    })?;
+    backups::backup_song(&out_dir, &out_dir.join(format!("{package_folder}.txt")))
+        .map_err(|e| backups::backup_error(lang, "backup_failed", e))?;
 
     let lyrics_path = out_dir.join("_lyrics_input.txt");
     std::fs::write(&lyrics_path, &input.lyrics_text)
@@ -1099,7 +1081,8 @@ mod sanitize_tests {
 
 #[cfg(test)]
 mod finished_package_tests {
-    use super::{backup_finished_package, finished_package_exists, finished_txt_path};
+    use super::{finished_package_exists, finished_txt_path};
+    use super::backups::backup_song;
     use super::package::clean_song_extras;
 
     fn fresh_dir(tag: &str) -> std::path::PathBuf {
@@ -1125,8 +1108,8 @@ mod finished_package_tests {
         // geração anterior que não terminou: tem song_data.json mas não o .txt
         std::fs::write(dir.join("song_data.json"), "{}").unwrap();
         assert!(!finished_package_exists(out, "A".into(), "B".into()));
-        backup_finished_package(&dir, "A - B").unwrap();
-        assert!(!dir.join("song_data.json.bak").exists());
+        assert_eq!(backup_song(&dir, &dir.join("A - B.txt")).unwrap(), None);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1139,13 +1122,14 @@ mod finished_package_tests {
         std::fs::write(dir.join("A - B.txt"), "corrigido a mao").unwrap();
         std::fs::write(dir.join("song_data.json"), "{\"corrigido\":1}").unwrap();
         assert!(finished_package_exists(out, "A".into(), "B".into()));
-        backup_finished_package(&dir, "A - B").unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("A - B.txt.bak")).unwrap(), "corrigido a mao");
-        assert_eq!(std::fs::read_to_string(dir.join("song_data.json.bak")).unwrap(), "{\"corrigido\":1}");
+        let copy = backup_song(&dir, &dir.join("A - B.txt")).unwrap().unwrap();
+        let json_copy = copy.replace("A - B.txt", "song_data.json");
+        assert_eq!(std::fs::read_to_string(dir.join(&copy)).unwrap(), "corrigido a mao");
+        assert_eq!(std::fs::read_to_string(dir.join(&json_copy)).unwrap(), "{\"corrigido\":1}");
         // a limpeza de auxiliares não pode levar as cópias embora
         clean_song_extras(dir.to_string_lossy().to_string()).unwrap();
-        assert!(dir.join("A - B.txt.bak").exists());
-        assert!(dir.join("song_data.json.bak").exists());
+        assert!(dir.join(&copy).exists());
+        assert!(dir.join(&json_copy).exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 }
@@ -1170,7 +1154,7 @@ fn check_queue_path(path: &str) -> Result<(), String> {
     if is_json {
         Ok(())
     } else {
-        Err(format!("O arquivo da fila precisa ter extensão .json (queue file must be .json): {path}"))
+        Err(format!("Plik kolejki musi mieć rozszerzenie .json (queue file must be .json): {path}"))
     }
 }
 
@@ -1185,7 +1169,7 @@ fn load_queue_file(path: String) -> Result<String, String> {
     check_queue_path(&path)?;
     let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
     if size > QUEUE_FILE_MAX_BYTES {
-        return Err(format!("Arquivo da fila grande demais (queue file too large): {size} bytes, limite 5 MB"));
+        return Err(format!("Plik kolejki jest za duży (queue file too large): {size} B, limit 5 MB"));
     }
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
 }
@@ -1282,6 +1266,8 @@ fn main() {
             tools::fetch_package_assets,
             package::load_song,
             package::save_song,
+            backups::list_song_backups,
+            backups::restore_song_backup,
             package::export_song_midi,
             cancel_pipeline,
             environment::check_environment,
@@ -1295,7 +1281,8 @@ fn main() {
             approved_lyrics::save_approved_lyrics,
             approved_lyrics::load_approved_lyrics,
             finished_package_exists,
-            environment::setup_environment
+            environment::setup_environment,
+            environment::manual_setup_command
         ])
         .build(tauri::generate_context!())
         .expect("erro ao construir a aplicação Tauri");

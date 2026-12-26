@@ -53,7 +53,7 @@ from pathlib import Path
 from rich.console import Console
 
 import main as pipeline_main
-from pipeline.i18n import set_ui_lang
+from pipeline.i18n import set_ui_lang, t
 
 # Nome do arquivo-marcador que liga o vídeo de karaokê sem passar pela UI.
 MP4_MARKER_FILENAME = "MP4-ON.txt"
@@ -173,7 +173,7 @@ def _run_one(job: dict) -> None:
 def main_loop() -> None:
     # Sinaliza prontidão no arquivo de sessão (diagnóstico); o Rust não depende
     # disso — ele só escreve o job e espera o _job_status.json aparecer.
-    print("[server] USKMaker sidecar persistente pronto. Aguardando jobs...", flush=True)
+    print(t("server.ready"), flush=True)
     for line in sys.stdin:
         line = line.strip()
         if not line:

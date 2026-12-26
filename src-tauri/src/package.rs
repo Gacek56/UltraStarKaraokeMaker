@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use uskmaker_core::Song;
 
-use crate::{sanitize_path_component, tr, tr_err};
+use crate::{backups, sanitize_path_component, tr, tr_err};
 
 // ---------------------------------------------------------------------------
 // Tela de revisão manual (estilo Yass) - Fase 4.
@@ -369,6 +369,8 @@ pub struct SaveResult {
     /// Avisos de validação (ex.: notas sobrepostas) - o arquivo é escrito
     /// mesmo assim, espelhando o comportamento de sempre do rust-core.
     warnings: Vec<String>,
+    /// Name of the copy made before saving (None: not asked for, or new song).
+    backup_file: Option<String>,
 }
 
 /// `.txt` do jogo que o Salvar reescreve: o de onde a música foi importada,
@@ -398,13 +400,26 @@ fn chart_txt_path(dir: &Path, base: &str, source_txt: Option<&str>) -> PathBuf {
 }
 
 #[tauri::command]
-pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveResult, String> {
+pub fn save_song(out_dir: String, mut song: Song, lang: String, backup: bool) -> Result<SaveResult, String> {
     let dir = PathBuf::from(&out_dir);
 
     // Issue #35: incluir a versão do USKMaker no header #CREATOR
     if song.creator.is_empty() || matches!(song.creator.as_str(), "USKMaker" | "USKMaker mod. PL") {
         song.creator = format!("USKMaker mod. PL v{}", env!("CARGO_PKG_VERSION"));
     }
+
+    let txt_path = chart_txt_path(
+        &dir,
+        &sanitize_path_component(&format!("{} - {}", song.artist, song.title)),
+        song.source_txt.as_deref(),
+    );
+    // Before ANY write: if the copy fails, both files stay as they were.
+    let backup_file = if backup {
+        backups::backup_song(&dir, &txt_path)
+            .map_err(|e| backups::backup_error(&lang, "save_backup_failed", e))?
+    } else {
+        None
+    };
 
     let json_path = dir.join("song_data.json");
     let json = serde_json::to_string_pretty(&song)
@@ -415,11 +430,6 @@ pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveRe
             .replace("{err}", &e.to_string())
     })?;
 
-    let txt_path = chart_txt_path(
-        &dir,
-        &sanitize_path_component(&format!("{} - {}", song.artist, song.title)),
-        song.source_txt.as_deref(),
-    );
     song.write(&txt_path).map_err(|e| {
         tr(&lang, "write_txt_path")
             .replace("{path}", &txt_path.display().to_string())
@@ -435,6 +445,7 @@ pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveRe
     }
 
     Ok(SaveResult {
+        backup_file,
         txt_path: txt_path.to_string_lossy().to_string(),
         // O aviso é montado AQUI, não no rust-core: aquele crate não conhece
         // idioma, e a frase fixa em português chegava assim a quem usa o app
@@ -695,7 +706,7 @@ mod txt_review_tests {
 
         let mut edited = loaded.song;
         edited.notes[0].text = "Oi".into();
-        save_song(dir.to_string_lossy().to_string(), edited, "pt".into()).unwrap();
+        save_song(dir.to_string_lossy().to_string(), edited, "pt".into(), false).unwrap();
         let reloaded = load_song(dir.to_string_lossy().to_string(), "pt".into()).unwrap();
         assert_eq!(reloaded.song.notes[0].text, "Oi");
 
@@ -709,7 +720,7 @@ mod txt_review_tests {
         save_song(
             dir.to_string_lossy().to_string(),
             imported.song,
-            "pt".into(),
+            "pt".into(), false
         )
         .unwrap();
 
@@ -737,7 +748,7 @@ mod imported_chart_tests {
         let d = dir.to_string_lossy().to_string();
         let mut song = load_song(d.clone(), "pt".into()).unwrap().song;
         song.notes[0].text = "novo".into();
-        let saved = save_song(d, song, "pt".into()).unwrap();
+        let saved = save_song(d, song, "pt".into(), false).unwrap();
         let p = std::path::PathBuf::from(saved.txt_path);
         p.file_name().unwrap().to_string_lossy().to_string()
     }
@@ -777,7 +788,7 @@ mod imported_chart_tests {
         let d = dentro.to_string_lossy().to_string();
         let mut song = load_song(d.clone(), "pt".into()).unwrap().song;
         song.source_txt = Some("../vizinho.txt".into());
-        save_song(d, song, "pt".into()).unwrap();
+        save_song(d, song, "pt".into(), false).unwrap();
         assert_eq!(std::fs::read_to_string(&vizinho).unwrap(), "intacto");
         let _ = std::fs::remove_dir_all(&dir);
     }

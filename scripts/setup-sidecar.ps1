@@ -36,7 +36,8 @@ if ($Unattended) {
 function Write-Step($msg)  { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)    { Write-Host "    [OK] $msg" -ForegroundColor Green }
 function Write-Warn2($msg) { Write-Host "    [$(Tr 'WARNING' 'UWAGA')] $msg" -ForegroundColor Yellow }
-function Pause-IfInteractive { if (-not $Unattended) { Read-Host (Tr "`nPress Enter to exit" "`nNaciśnij Enter, żeby zakończyć") } }
+function Stop-ManualLog { if ($script:manualLog) { $script:manualLog = $false; try { Stop-Transcript | Out-Null } catch {} } }
+function Pause-IfInteractive { Stop-ManualLog; if (-not $Unattended) { Read-Host (Tr "`nPress Enter to exit" "`nNaciśnij Enter, żeby zakończyć") } }
 function Fail($msg)        { Write-Host "`n[$(Tr 'ERROR' 'BŁĄD')] $msg" -ForegroundColor Red; Pause-IfInteractive; exit 1 }
 
 Write-Host "=============================================" -ForegroundColor Cyan
@@ -44,6 +45,15 @@ Write-Host (Tr " USKMaker - AI environment setup " " USKMaker mod. PL - konfigur
 Write-Host "=============================================" -ForegroundColor Cyan
 
 $uskDir = Join-Path $env:LOCALAPPDATA "USKMaker"
+# The app saves this script's output to setup.log by itself (-Unattended); by
+# hand, a transcript does the same. Never fatal: it only helps to find errors.
+if (-not $Unattended) {
+    try {
+        New-Item -ItemType Directory -Force -Path $uskDir | Out-Null
+        Start-Transcript -Path (Join-Path $uskDir "setup.log") -Force | Out-Null
+        $manualLog = $true
+    } catch { $manualLog = $false }
+}
 $binDir = Join-Path $uskDir "bin"
 $venvDir = Join-Path $uskDir "venv"
 $venvPython = Join-Path $venvDir "Scripts\python.exe"

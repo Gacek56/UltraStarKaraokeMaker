@@ -80,7 +80,12 @@ export default function AppHeader({
             {t("updateButton")}
           </button>
         )}
-        <button className="mini-button" onClick={onReviewExisting} disabled={isRunning}>
+        <button
+          className="mini-button"
+          onClick={onReviewExisting}
+          disabled={isRunning}
+          title={t("reviewExistingHint")}
+        >
           {t("reviewExisting")}
         </button>
         <div className="lang-toggle" role="group" aria-label="Język / Language">

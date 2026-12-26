@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { APP_SHORT_NAME } from "../app/appName";
+import BackupDialog, { type BackupInfo } from "../app/BackupDialog";
+import { backupLabel } from "../app/backupLabel";
+import { readBackupPref, storeBackupPref } from "./reviewPrefs";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { PitchDetector } from "pitchy";
@@ -170,6 +173,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [backupOn, setBackupOn] = useState(readBackupPref);
+  // status message that ends in an "Open folder" button (the save with a copy)
+  const [folderMsg, setFolderMsg] = useState<string | null>(null);
+  const [backups, setBackups] = useState<BackupInfo[] | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  // bumped to read the song from disk again after restoring a backup
+  const [loadCount, setLoadCount] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -364,7 +374,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [outDir]);
+  }, [outDir, loadCount]);
 
   // ------------------------------------------------------- áudio + peaks
   const currentAudioFile = audioChoice === "vocals" && vocalsPath ? vocalsPath : audioPath;
@@ -704,7 +714,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     } else {
       ctx.fillStyle = "#55556a";
       ctx.font = "11px system-ui";
-      ctx.fillText("(decodificando waveform...)", 8, RULER_H + WAVE_H / 2 - 6);
+      ctx.fillText(tRef.current("revWaveLoading"), 8, RULER_H + WAVE_H / 2 - 6);
     }
 
     // --- faixa de notas: escala de pitch ---
@@ -2645,14 +2655,52 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         setSong(toSave);
         songRef.current = toSave;
       }
-      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang });
+      const result = await invoke<SaveResult>("save_song", { outDir, song: toSave, lang, backup: backupOn });
       setWarnings(result.warnings);
       setDirty(false);
-      setStatusMsg(t("revSaved", { path: result.txtPath }));
+      const msg = result.backupFile
+        ? t("bakSaved", { file: result.backupFile })
+        : backupOn
+          ? t("revSaved", { path: result.txtPath })
+          : t("bakSavedNone");
+      setStatusMsg(msg);
+      setFolderMsg(result.backupFile ? msg : null);
     } catch (err) {
       setActionError(typeof err === "string" ? err : t("revSaveError"));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function openBackups() {
+    setBackups(await invoke<BackupInfo[]>("list_song_backups", { outDir }).catch(() => []));
+  }
+
+  async function handleRestore(b: BackupInfo) {
+    if (dirty && !(await ask(t("bakDirty"), { title: APP_SHORT_NAME, kind: "warning" }))) return;
+    setRestoring(true);
+    setStatusMsg(null);
+    setActionError(null);
+    try {
+      await invoke<string | null>("restore_song_backup", { outDir, file: b.file, lang });
+      // everything tied to the previous notes starts over
+      historyRef.current = [];
+      redoRef.current = [];
+      setSelected(null);
+      selectedRef.current = null;
+      setMultiSelected(new Set());
+      multiSelectedRef.current = new Set();
+      setAnchors({});
+      setWarnings([]);
+      setVocalScore(null);
+      setDirty(false);
+      setLoadCount((n) => n + 1);
+      setStatusMsg(t("bakRestored", { date: backupLabel(b.id, lang) ?? t("bakLegacy") }));
+    } catch (err) {
+      setActionError(typeof err === "string" ? err : t("revSaveError"));
+    } finally {
+      setRestoring(false);
+      setBackups(null);
     }
   }
 
@@ -2901,6 +2949,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
   return (
     <div className="review-screen">
+      {backups && (
+        <BackupDialog
+          backups={backups}
+          busy={restoring}
+          onRestore={(b) => void handleRestore(b)}
+          onClose={() => setBackups(null)}
+        />
+      )}
       <div className="review-header">
         <h2>
           {t("revTitle")}: {song.artist} — {song.title}
@@ -2931,6 +2987,25 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           <button className="submit-button compact" onClick={handleSave} disabled={saving || !dirty}>
             {saving ? t("revSaving") : t("revSave")}
           </button>
+          <label className="checkbox-line backup-check" title={t("bakCheckboxHint")}>
+            <input
+              type="checkbox"
+              checked={backupOn}
+              onChange={(e) => {
+                setBackupOn(e.target.checked);
+                storeBackupPref(e.target.checked);
+              }}
+            />
+            {t("bakCheckbox")}
+          </label>
+          <button
+            className="secondary"
+            title={t("bakButtonHint")}
+            onClick={() => void openBackups()}
+            disabled={saving || restoring}
+          >
+            {t("bakButton")}
+          </button>
           <button
             className="secondary"
             title={t("exportMidiHint")}
@@ -2949,6 +3024,32 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           </button>
         </div>
       </div>
+
+      {statusMsg && (
+        <div className="result-box slim review-status" role="status">
+          {statusMsg}
+          {statusMsg === folderMsg && (
+            <>
+              {" "}
+              <button
+                className="mini-button"
+                onClick={() => void invoke("open_folder", { path: outDir, lang }).catch((e) => setActionError(String(e)))}
+              >
+                {t("resultOpenFolder")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {actionError && (
+        <div className="error-box review-status" role="alert">
+          <strong>{t("errorPrefix")}</strong> {actionError}
+          <p>{t("revActionFailedKept")}</p>
+          <button className="secondary" onClick={() => setActionError(null)}>
+            {t("revClose")}
+          </button>
+        </div>
+      )}
 
       <div className="review-toolbar">
         <button onClick={togglePlay} title="Space">
@@ -3265,16 +3366,6 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       )}
 
       <div className="inspector-messages" role="status">
-      {statusMsg && <div className="result-box slim">{statusMsg}</div>}
-      {actionError && (
-        <div className="error-box">
-          <strong>{t("errorPrefix")}</strong> {actionError}
-          <p>{t("revActionFailedKept")}</p>
-          <button className="secondary" onClick={() => setActionError(null)}>
-            {t("revClose")}
-          </button>
-        </div>
-      )}
       {warnings.length > 0 && (
         <div className="error-box" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

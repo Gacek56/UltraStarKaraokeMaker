@@ -1621,7 +1621,7 @@ function App() {
       <div className="field-group">
         <label>{t("outDirLabel")}</label>
         <div className="file-picker">
-          <input type="text" value={outDir} readOnly placeholder={t("outDirPlaceholder")} />
+          <input type="text" value={outDir} title={outDir} readOnly placeholder={t("outDirPlaceholder")} />
           <button onClick={pickOutDir} disabled={isRunning}>
             {t("outDirPick")}
           </button>

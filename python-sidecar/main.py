@@ -1204,7 +1204,7 @@ def run_pipeline(
             video_gap = estimate_video_offset(source.audio_wav, source.video_path, work_dir=work_path / "sync")
             if video_gap is not None:
                 debug_log(f"#VIDEOGAP medido com sucesso: {video_gap} s")
-                console.print(f"[green]Sincronia de vídeo (#VIDEOGAP): {video_gap:+.2f}s[/green]")
+                console.print(t("main.videogap", gap=video_gap))
             else:
                 debug_log("#VIDEOGAP: correlação inconclusiva ou vídeo sem áudio (usando 0)")
         except Exception as e:
@@ -1237,7 +1237,7 @@ def run_pipeline(
     debug_log(f"ETAPA 3 - concluída. bpm={grid.bpm} key={music_key}")
     console.print(t("main.bpm_ok", bpm=grid.bpm))
     if music_key:
-        console.print(f"[cyan]Tom musical detectado (#TAGS): {music_key}[/cyan]")
+        console.print(t("main.music_key", key=music_key))
     if not manual_bpm:
         console.print(t("main.bpm_auto_warn"))
 
@@ -1249,7 +1249,7 @@ def run_pipeline(
 
     lang_warning = None
     if transcribe or not has_lyrics:
-        console.print("[yellow]Nenhuma letra fornecida: iniciando auto-transcrição pelo áudio com Whisper...[/yellow]")
+        console.print(t("main.transcribe_start"))
         debug_log("Auto-transcrição ativada: transcrevendo vocais...")
         from pipeline.align import detect_language_by_vote, transcribe_lyrics
         transcribe_device, transcribe_model = whisper_for(device, whisper_model)
@@ -1274,14 +1274,14 @@ def run_pipeline(
             whisper_model_size=transcribe_model,
         )
         if not transcribed_lines:
-            raise RuntimeError("Auto-transcrição não detectou palavras no áudio.")
+            raise RuntimeError(t("main.transcribe_none"))
 
         transcribed_text = "\n".join(transcribed_lines)
         transcribed_file = out_path / "_lyrics_transcribed.txt"
         transcribed_file.write_text(transcribed_text, encoding="utf-8")
         lyrics_path = str(transcribed_file)
         debug_log(f"Auto-transcrição concluída ({len(transcribed_lines)} linhas gravadas em {transcribed_file})")
-        console.print(f"[green]Auto-transcrição concluída: {len(transcribed_lines)} linhas geradas.[/green]")
+        console.print(t("main.transcribe_ok", n=len(transcribed_lines)))
 
     word_timings = None
     if aligner == "ctc":
@@ -1334,7 +1334,7 @@ def run_pipeline(
                     work_dir=work_path,
                 )
                 for (start_str, end_str, snippet) in gap_warnings:
-                    msg = f"Possível trecho de letra faltando em {start_str}-{end_str}: \"{snippet}\""
+                    msg = t("main.missing_lyrics", start=start_str, end=end_str, text=snippet)
                     debug_log(msg)
                     console.print(f"[yellow]{msg}[/yellow]")
             except Exception as e:

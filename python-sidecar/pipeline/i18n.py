@@ -833,4 +833,41 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pl": "Nie znaleziono dźwięku piosenki w {path}.",
         "en": "Song audio not found in {path}.",
     },
+    # ---------------------------------------------- added in mod. PL
+    "main.videogap": {
+        "pl": "[green]Synchronizacja wideo (#VIDEOGAP): {gap:+.2f} s[/green]",
+        "en": "[green]Video sync (#VIDEOGAP): {gap:+.2f}s[/green]",
+    },
+    "main.music_key": {
+        "pl": "[cyan]Wykryta tonacja (#TAGS): {key}[/cyan]",
+        "en": "[cyan]Musical key detected (#TAGS): {key}[/cyan]",
+    },
+    "main.transcribe_start": {
+        "pl": "[yellow]Nie podano tekstu: spisuję go z nagrania za pomocą Whispera...[/yellow]",
+        "en": "[yellow]No lyrics given: transcribing them from the audio with Whisper...[/yellow]",
+    },
+    "main.transcribe_none": {
+        "pl": "Nie udało się rozpoznać w nagraniu żadnych słów.",
+        "en": "The automatic transcription found no words in the audio.",
+    },
+    "main.transcribe_ok": {
+        "pl": "[green]Tekst spisany automatycznie, wersy: {n}.[/green]",
+        "en": "[green]Automatic transcription finished: {n} lines.[/green]",
+    },
+    "main.missing_lyrics": {
+        "pl": "W tekście może brakować fragmentu {start}-{end}: \"{text}\"",
+        "en": "Possible missing lyrics at {start}-{end}: \"{text}\"",
+    },
+    "server.ready": {
+        "pl": "[server] Moduł AI gotowy. Czekam na zadania...",
+        "en": "[server] AI module ready. Waiting for jobs...",
+    },
+    "repitch.no_song": {
+        "pl": "Nie znaleziono pliku song_data.json w {path}",
+        "en": "song_data.json not found in {path}",
+    },
+    "repitch.no_audio": {
+        "pl": "Nie znaleziono wokalu piosenki w {path}",
+        "en": "Vocal audio not found in {path}",
+    },
 }

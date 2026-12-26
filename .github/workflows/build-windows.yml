@@ -82,18 +82,44 @@ jobs:
           if (-not $log.Contains($want)) { Write-Host $log; throw "Polish letters are broken in the setup log" }
 
       - name: Testes do rust-core
-        run: cargo test --manifest-path rust-core/Cargo.toml
+        run: |
+          cargo test --manifest-path rust-core/Cargo.toml
+          cargo test --manifest-path src-tauri/Cargo.toml --release
 
       # tauri.conf.json roda `npm run build` (beforeBuildCommand) sozinho.
       # Fork: sem chave do updater, createUpdaterArtifacts fica desligado.
       - name: Build do instalador
         run: npm run tauri build
 
+      # Tauri only warns when it has no text for a language, and the installer
+      # then shows empty labels: compare what the generated script uses with
+      # what each language file defines.
+      - name: Check the installer texts and set the file name
+        shell: pwsh
+        run: |
+          $dir = "src-tauri/target/release/nsis/x64"
+          $script = Get-Content "$dir/installer.nsi" -Raw
+          $used = [regex]::Matches($script, '\$\(([A-Za-z]\w*)\)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $texts = (Get-ChildItem $dir -Filter *.nsh | ForEach-Object { Get-Content $_ -Raw }) -join "`n"
+          $script:bad = @()
+          if ($used.Count -lt 15) { throw "Found only $($used.Count) installer texts - did the template change?" }
+          foreach ($lang in "ENGLISH", "POLISH") {
+            foreach ($name in $used) {
+              if (($texts + $script) -notmatch "LangString\s+$name\s+\$\{LANG_$lang\}\s+`"[^`"]") { $script:bad += "$lang/$name" }
+            }
+          }
+          if ($script:bad) { throw "Missing installer texts: $($script:bad -join ', ')" }
+          Write-Host "$($used.Count) texts, English and Polish complete"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter "*_${version}_*.exe")
+          if ($exe.Count -ne 1) { throw "Expected one installer, found $($exe.Count)" }
+          Move-Item $exe[0].FullName "$env:RUNNER_TEMP/USKMaker-mod-$version-Windows-Installer.exe"
+
       - name: Publicar o instalador como artefato
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: USKMaker-windows-installer
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          name: USKMaker-mod-Windows-Installer
+          path: ${{ runner.temp }}/USKMaker-mod-*-Windows-Installer.exe
           if-no-files-found: error
           retention-days: 30
 

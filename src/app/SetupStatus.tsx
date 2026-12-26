@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n";
+import ManualSetup from "./ManualSetup";
 import type { EnvCheck } from "./types";
 
 // Avisos do ambiente de IA: o que falta e o botão de instalar, o progresso
@@ -39,6 +40,7 @@ export default function SetupStatus({
                 {t("setupButton")}
               </button>
               <p className="field-hint">{t("setupHint")}</p>
+              <ManualSetup />
             </>
           ) : (
             <div className="setup-progress">

@@ -375,7 +375,7 @@ def test_rerender_sem_song_data_explica_o_motivo(tmp_path, monkeypatch):
     assert "essentials" in msg      # aponta a causa provável
 
 
-@pytest.mark.parametrize("lang,esperado", [("pt", "essencial"), ("en", "essentials")])
+@pytest.mark.parametrize("lang,esperado", [("pl", "niezbędne"), ("en", "essentials")])
 def test_mensagens_saem_no_idioma_escolhido(tmp_path, monkeypatch, lang, esperado):
     """
     REGRESSÃO (uso real, 02/09/2026): este caminho roda no TERMINAL, fora da
@@ -392,7 +392,9 @@ def test_mensagens_saem_no_idioma_escolhido(tmp_path, monkeypatch, lang, esperad
 @pytest.mark.parametrize("loc,esperado", [
     (None,           "en"),   # sem pista nenhuma -> inglês alcança mais gente
     ("en_US",        "en"),
-    ("pt_BR",        "pt"),
+    ("pl_PL",        "pl"),
+    ("Polish_Poland", "pl"),
+    ("pt_BR",        "en"),
     ("es_ES",        "en"),   # idioma não suportado cai no inglês, não no pt
 ])
 def test_idioma_vem_do_locale_quando_nao_ha_override(monkeypatch, loc, esperado):
@@ -409,7 +411,7 @@ def test_override_de_idioma_ganha_do_locale(monkeypatch):
     """O app passa a escolha do usuário; ela manda sobre o locale da máquina."""
     import locale as _locale
     from pipeline import video_export
-    monkeypatch.setattr(_locale, "getlocale", lambda *a, **k: ("pt_BR", None))
+    monkeypatch.setattr(_locale, "getlocale", lambda *a, **k: ("pl_PL", None))
     monkeypatch.setenv("USKMAKER_LANG", "en")
     assert video_export._lang() == "en"
 

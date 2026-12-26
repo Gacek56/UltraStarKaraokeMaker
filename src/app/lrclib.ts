@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fetch as httpFetch } from "@tauri-apps/plugin-http";
 import { version } from "../../package.json";
 
-const CLIENT_ID = `USKMaker/${version} (https://github.com/walterfr/UltraStarKaraokeMaker)`;
+const CLIENT_ID = `USKMaker-mod-PL/${version} (https://github.com/Gacek56/UltraStarKaraokeMaker)`;
 
 // GET JSON no LRCLIB pelo plugin http do Tauri (sem CORS). O plugin da v2 segue
 // a API `fetch` padrão; este helper devolve o mesmo formato {ok,status,data}

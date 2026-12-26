@@ -15,8 +15,8 @@
       "nsis": {
         "installMode": "perMachine",
         "languages": [
-          "PortugueseBR",
-          "English"
+          "English",
+          "Polish"
         ]
       }
     },
@@ -42,7 +42,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "2.15.2",
+  "version": "0.1.0",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {
@@ -58,7 +58,7 @@
   "app": {
     "windows": [
       {
-        "title": "USKMaker",
+        "title": "USKMaker mod. PL based on 2.15.2",
         "width": 960,
         "height": 900,
         "resizable": true,

@@ -402,8 +402,8 @@ pub fn save_song(out_dir: String, mut song: Song, lang: String) -> Result<SaveRe
     let dir = PathBuf::from(&out_dir);
 
     // Issue #35: incluir a versão do USKMaker no header #CREATOR
-    if song.creator.is_empty() || song.creator == "USKMaker" {
-        song.creator = format!("USKMaker v{}", env!("CARGO_PKG_VERSION"));
+    if song.creator.is_empty() || matches!(song.creator.as_str(), "USKMaker" | "USKMaker mod. PL") {
+        song.creator = format!("USKMaker mod. PL v{}", env!("CARGO_PKG_VERSION"));
     }
 
     let json_path = dir.join("song_data.json");

@@ -3,6 +3,7 @@
 // próprio idioma (endônimo) - nome de idioma dispensa tradução. pt/en/es no
 // topo (comuns), resto alfabético. Ver python-sidecar align + whisperx.
 export const LANGUAGES: { code: string; name: string }[] = [
+  { code: "pl", name: "Polski" },
   { code: "pt", name: "Português" },
   { code: "en", name: "English" },
   { code: "es", name: "Español" },
@@ -31,7 +32,6 @@ export const LANGUAGES: { code: string; name: string }[] = [
   { code: "nl", name: "Nederlands" },
   { code: "nn", name: "Nynorsk" },
   { code: "no", name: "Norsk" },
-  { code: "pl", name: "Polski" },
   { code: "ro", name: "Română" },
   { code: "ru", name: "Русский" },
   { code: "sk", name: "Slovenčina" },

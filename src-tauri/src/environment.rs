@@ -251,6 +251,8 @@ pub async fn setup_environment(app: tauri::AppHandle, window: Window, lang: Stri
     let stderr_file = stdout_file.try_clone().map_err(|e| tr_err(&lang, "setup_spawn", &e))?;
 
     let mut cmd = platform::setup_command(&script);
+    // idioma das mensagens do setup-sidecar.ps1
+    cmd.env("USKMAKER_LANG", &lang);
     cmd.stdout(stdout_file).stderr(stderr_file);
 
     let mut child = cmd.spawn().map_err(|e| tr_err(&lang, "setup_spawn", &e))?;

@@ -563,35 +563,31 @@ def ffmpeg_has_libass() -> bool:
 # olhando para um prompt em português sem saber o que responder.
 _MSG = {
     "no_json": {
-        "pt": ("Não achei o song_data.json em {dir}. Sem ele não dá para refazer "
-               "o vídeo - ele guarda os tempos das sílabas. (A opção 'manter "
-               "apenas o essencial' apaga esse arquivo.)"),
+        "pl": "W folderze {dir} nie ma pliku song_data.json. Bez niego nie można utworzyć wideo od nowa - zawiera czasy sylab. (Usuwa go opcja 'tylko niezbędne pliki'.)",
         "en": ("No song_data.json in {dir}. The video cannot be rebuilt without "
                "it - it holds the syllable timings. (The 'keep only the "
                "essentials' option deletes this file.)"),
     },
     "no_audio": {
-        "pt": "O áudio do pacote não está em {path}. O vídeo precisa dele.",
+        "pl": "Brak dźwięku paczki w {path}. Wideo go potrzebuje.",
         "en": "The package audio is missing at {path}. The video needs it.",
     },
     "no_libass": {
-        "pt": ("O ffmpeg encontrado não tem suporte a legendas (libass). Rode o "
-               "setup do ambiente de IA do USKMaker para baixar o ffmpeg completo."),
+        "pl": "Znaleziony ffmpeg nie obsługuje napisów (libass). Uruchom w programie USKMaker 'Skonfiguruj środowisko AI', żeby pobrać pełny ffmpeg.",
         "en": ("The ffmpeg found has no subtitle support (libass). Run USKMaker's "
                "'Set up AI environment' to download the full ffmpeg."),
     },
     "done": {
-        "pt": "[OK] Vídeo refeito: {path}",
+        "pl": "[OK] Wideo utworzone od nowa: {path}",
         "en": "[OK] Video rebuilt: {path}",
     },
     "cli_help": {
-        "pt": ("Refaz o vídeo de karaokê (.mp4) de um pacote já gerado, usando os "
-               "tempos atuais do song_data.json. Não roda IA."),
+        "pl": "Tworzy od nowa wideo karaoke (.mp4) z gotowej paczki, na podstawie obecnych czasów z song_data.json. Nie uruchamia AI.",
         "en": ("Rebuild the karaoke video (.mp4) of an existing package from the "
                "current song_data.json timings. Does not run the AI."),
     },
     "cli_dir": {
-        "pt": "Pasta da música (a que tem o song_data.json)",
+        "pl": "Folder piosenki (ten z plikiem song_data.json)",
         "en": "Song folder (the one containing song_data.json)",
     },
 }
@@ -599,7 +595,7 @@ _MSG = {
 
 def _lang() -> str:
     """
-    "pt" ou "en". USKMAKER_LANG manda (o app pode passar a escolha do usuário,
+    "pl" ou "en". USKMAKER_LANG manda (o app pode passar a escolha do usuário,
     e os testes fixam o idioma); senão vale o locale do sistema. Default "en" -
     quem não configurou nada tem mais chance de ler inglês que português.
     """
@@ -607,15 +603,15 @@ def _lang() -> str:
     import os
 
     forced = os.environ.get("USKMAKER_LANG", "").strip().lower()
-    if forced.startswith("pt"):
-        return "pt"
+    if forced.startswith("pl"):
+        return "pl"
     if forced.startswith("en"):
         return "en"
     try:
         loc = (locale.getlocale()[0] or "") + " " + (locale.getdefaultlocale()[0] or "")
     except Exception:
         loc = ""
-    return "pt" if "pt" in loc.lower()[:3] or loc.lower().startswith("pt") else "en"
+    return "pl" if loc.strip().lower().startswith(("pl", "polish")) else "en"
 
 
 def msg(key: str, **kw) -> str:

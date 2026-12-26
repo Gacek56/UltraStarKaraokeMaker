@@ -7,6 +7,7 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { getVersion } from "@tauri-apps/api/app";
 import { resourceDir } from "@tauri-apps/api/path";
 import { check as checkOtaUpdate, Update as OtaUpdate } from "@tauri-apps/plugin-updater";
+import { APP_NAME, APP_SHORT_NAME, BASE_VERSION } from "./app/appName";
 import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
@@ -89,7 +90,7 @@ function App() {
   const [artist, setArtist] = useState("");
   // aviso transitório "preenchemos X a partir do arquivo" (auto-fill de tags)
   const [tagsMsg, setTagsMsg] = useState<string | null>(null);
-  const [language, setLanguage] = useState(saved.language ?? "pt");
+  const [language, setLanguage] = useState(saved.language ?? "pl");
   // Idioma que a letra parece ter, quando é outro que o escolhido (null = sem aviso).
   const suggestedLanguage = useMemo(() => suggestLanguage(language, lyricsText), [language, lyricsText]);
   const [bpm, setBpm] = useState("");
@@ -210,7 +211,7 @@ function App() {
       : "";
     const ok = await ask(
       `${t("otaConfirm", { version: availableUpdate.version })}${notesPreview}`,
-      { title: "USKMaker" }
+      { title: APP_SHORT_NAME }
     );
     if (!ok) return;
     setOtaInstalling(true);
@@ -415,7 +416,7 @@ function App() {
       // A régua de etapa do sidecar sai no idioma da interface ("Etapa 3/6"
       // ou "Step 3/6" - ver python-sidecar/pipeline/i18n.py). Aceita as duas:
       // o idioma pode ter sido trocado com um job já em andamento.
-      const match = line.match(/(?:Etapa|Step)\s+(\d+)\/(\d+)/);
+      const match = line.match(/(?:Krok|Etapa|Step)\s+(\d+)\/(\d+)/);
       if (match) {
         setCurrentStep(parseInt(match[1], 10));
       }
@@ -565,7 +566,7 @@ function App() {
       return;
     }
     if (lyricsText.trim()) {
-      const ok = await ask(t("lyricsOverwriteConfirm"), { title: "USKMaker" });
+      const ok = await ask(t("lyricsOverwriteConfirm"), { title: APP_SHORT_NAME });
       if (!ok) return;
     }
     setLyricsSearching(true);
@@ -644,7 +645,7 @@ function App() {
       return;
     }
     if (lyricsText.trim()) {
-      const ok = await ask(t("lyricsOverwriteConfirm"), { title: "USKMaker" });
+      const ok = await ask(t("lyricsOverwriteConfirm"), { title: APP_SHORT_NAME });
       if (!ok) return;
     }
     const approvedLrc = isApprovedLrc(trimmed) ? trimmed : `[uskmapproved:1]\n${trimmed}`;
@@ -739,7 +740,7 @@ function App() {
     const detected = languageName(suggestedLanguage);
     const selected = languageName(language);
     const switchIt = await ask(t("langMismatchConfirm", { detected, selected }), {
-      title: "USKMaker",
+      title: APP_SHORT_NAME,
       okLabel: t("langSwitchTo", { lang: detected }),
       cancelLabel: t("langKeep", { lang: selected }),
     });
@@ -751,7 +752,7 @@ function App() {
   async function addToQueue() {
     let allowEmptyLyrics = false;
     if (!lyricsText.trim()) {
-      const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: "USKMaker", kind: "warning" });
+      const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: APP_SHORT_NAME, kind: "warning" });
       if (!ok) {
         setError(t("valNeedLyrics"));
         return;
@@ -798,7 +799,7 @@ function App() {
 
   async function clearAllQueue() {
     if (isRunning || queue.length === 0) return;
-    const ok = await ask(t("queueClearAllConfirm"), { title: "USKMaker", kind: "warning" });
+    const ok = await ask(t("queueClearAllConfirm"), { title: APP_SHORT_NAME, kind: "warning" });
     if (ok) setQueue([]);
   }
 
@@ -888,7 +889,7 @@ function App() {
       if (!appWindow || (await appWindow.isFocused())) return;
       let ok = await isPermissionGranted();
       if (!ok) ok = (await requestPermission()) === "granted";
-      if (ok) sendNotification({ title: "USKMaker", body });
+      if (ok) sendNotification({ title: APP_SHORT_NAME, body });
     } catch {
       /* notificação é secundária - nunca deve quebrar a geração */
     }
@@ -918,7 +919,7 @@ function App() {
       setSkipping(false);
       skipRequestedRef.current = false;
       startedAtRef.current = Date.now();
-      appWindow?.setTitle(t("windowGenerating", { song: `${item.artist} - ${item.title}` }));
+      appWindow?.setTitle(t("windowGenerating", { name: APP_SHORT_NAME, song: `${item.artist} - ${item.title}` }));
 
       try {
         const res = await invoke<PipelineResult>("run_pipeline", { input: item.input, lang });
@@ -965,7 +966,7 @@ function App() {
     setIsRunning(false);
     setCancelling(false);
     setSkipping(false);
-    appWindow?.setTitle("USKMaker");
+    appWindow?.setTitle(APP_NAME);
 
     // Avisa que terminou (janela fora de foco). Cancelamento não avisa.
     if (!cancelledInRun) {
@@ -1002,7 +1003,7 @@ function App() {
     }
     if (existing.length === 0) return true;
     return await ask(t("overwriteConfirm", { songs: existing.join("\n") }), {
-      title: "USKMaker",
+      title: APP_SHORT_NAME,
       kind: "warning",
     });
   }
@@ -1017,7 +1018,7 @@ function App() {
     );
 
     if (hasFormContent && !lyricsText.trim()) {
-      const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: "USKMaker", kind: "warning" });
+      const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: APP_SHORT_NAME, kind: "warning" });
       if (!ok) {
         if (pending.length === 0) {
           setError(t("valNeedLyrics"));
@@ -1047,7 +1048,7 @@ function App() {
           lrc: lastSung === null ? "?" : fmtMMSS(lastSung),
           audio: fmtMMSS(trackDuration),
         }),
-        { title: "USKMaker" }
+        { title: APP_SHORT_NAME }
       );
       if (!ok) return;
     }
@@ -1154,7 +1155,7 @@ function App() {
   async function handleClear() {
     // sem pacote gerado, a letra digitada ainda não foi usada — confirma antes de descartar
     if (!result && lyricsText.trim()) {
-      const ok = await ask(t("clearConfirm"), { title: "USKMaker" });
+      const ok = await ask(t("clearConfirm"), { title: APP_SHORT_NAME });
       if (!ok) return;
     }
     resetForm();
@@ -1277,8 +1278,8 @@ function App() {
       {splashState !== "gone" && (
         <div className={`splash ${splashState === "fade" ? "fade" : ""}`}>
           <LogoMark size={72} />
-          <h1 className="splash-title">USKMaker</h1>
-          <p className="splash-tagline">UltraStar Karaoke Maker</p>
+          <h1 className="splash-title">{APP_SHORT_NAME}</h1>
+          <p className="splash-tagline">based on {BASE_VERSION}</p>
         </div>
       )}
 

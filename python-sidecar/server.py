@@ -94,7 +94,7 @@ def _run_one(job: dict) -> None:
     # Idioma do log DESTE job. Definido sempre (com default "pt"), para um job
     # sem a chave não herdar o idioma do job anterior. Um app mais antigo não
     # manda "ui_lang" - e aí o log sai em português, igual a antes.
-    set_ui_lang(job.get("ui_lang", "pt"))
+    set_ui_lang(job.get("ui_lang", "pl"))
 
     # remove status de uma execução anterior na mesma pasta (reprocessamento)
     try:

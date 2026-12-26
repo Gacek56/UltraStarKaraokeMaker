@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { APP_SHORT_NAME } from "../app/appName";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { PitchDetector } from "pitchy";
@@ -1783,7 +1784,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const s0 = songRef.current;
     if (!s0 || !onSendToForm) return;
     if (dirty) {
-      const ok = await ask(t("revConfirmDiscard"), { title: "USKMaker" });
+      const ok = await ask(t("revConfirmDiscard"), { title: APP_SHORT_NAME });
       if (!ok) return;
     }
     onSendToForm({ artist: s0.artist, title: s0.title, sourceUrl });
@@ -2842,7 +2843,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
   async function handleClose() {
     if (dirty) {
-      const leave = await ask(t("revConfirmDiscard"), { title: "USKMaker", kind: "warning" });
+      const leave = await ask(t("revConfirmDiscard"), { title: APP_SHORT_NAME, kind: "warning" });
       if (!leave) return;
     }
     audioRef.current?.pause();

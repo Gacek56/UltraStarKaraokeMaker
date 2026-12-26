@@ -22,6 +22,7 @@ Fluxo:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -903,6 +904,47 @@ def merge_short_connected_lines(
     return out
 
 
+# A preposition further than this from the next word is not sung together with
+# it: the joined note then starts at the next word instead of covering a rest.
+VOWELLESS_MAX_GAP_S = 0.35
+
+
+def attach_vowelless_words(word_timings: list[WordTiming], language: str | None) -> list[WordTiming]:
+    """
+    Polish "w" and "z" have no vowel, so they are not a syllable and must not
+    get a note of their own: they join the next word of the same line ("w do-mu"
+    is two notes). The input list is not modified.
+    """
+    if (language or "").lower() != "pl":
+        return word_timings
+    from .syllabify_pl import is_vowelless
+
+    out: list[WordTiming] = []
+    pending: list[WordTiming] = []
+    for wt in word_timings:
+        if pending and wt.singer != pending[-1].singer:
+            out.extend(pending)
+            pending = []
+        if is_vowelless(wt.word) and wt.word.strip().lower() in ("w", "z") and not wt.is_line_end:
+            pending.append(wt)
+            continue
+        if pending and not any(c.isalnum() for c in wt.word):
+            out.extend(pending)
+            pending = []
+        if pending:
+            start = wt.start
+            for p in reversed(pending):
+                if start - p.end > VOWELLESS_MAX_GAP_S or p.start > start:
+                    break
+                start = p.start
+            text = " ".join([*(p.word.strip() for p in pending), wt.word])
+            wt = replace(wt, word=text, start=start)
+            pending = []
+        out.append(wt)
+    out.extend(pending)
+    return out
+
+
 def build_notes(
     word_timings: list[WordTiming],
     vocals_wav_path: Path,
@@ -925,6 +967,8 @@ def build_notes(
     """
     notes: list[Note] = []
     phrase_breaks: list[int] = []
+
+    word_timings = attach_vowelless_words(word_timings, language)
 
     for idx, wt in enumerate(word_timings):
         syllables = split_word_syllables(wt.word, language)

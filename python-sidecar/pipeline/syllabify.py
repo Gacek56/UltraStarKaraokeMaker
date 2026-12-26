@@ -109,6 +109,14 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
     if not word:
         return []
 
+    lang_low = (language or "").lower()
+    if lang_low == "pl" and " " in word.strip():
+        # "w domu" joined by attach_vowelless_words: the preposition shares the
+        # first note of the next word ("w do-mu").
+        head, _, tail = word.strip().rpartition(" ")
+        syllables = split_word_syllables(tail, language)
+        return [f"{head} {syllables[0]}", *syllables[1:]] if syllables else [head]
+
     # separa pontuação de borda (vírgula, ponto, reticências etc.) para não
     # atrapalhar a hifenização, e devolve depois
     core = word.strip()
@@ -149,7 +157,6 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
             syls[-1] = syls[-1] + trailing_punct
             return syls
 
-    lang_low = (language or "").lower()
     cut = _EN_SPLITS.get(core.lower()) if lang_low == "en" else None
     if cut:
         syllables = [core[:cut], core[cut:]]
@@ -168,6 +175,9 @@ def split_word_syllables(word: str, language: str | None = None) -> list[str]:
         syllables = hyphenated.split("-")
         syllables[-1] = syllables[-1][:-1]
         syllables = [s for s in syllables if s]
+    elif lang_low == "pl":
+        from .syllabify_pl import split_core
+        syllables = split_core(core)
     else:
         hyphenated = _dictionary(language).inserted(core)  # ex.: "ca-ro-lin-da"
         syllables = hyphenated.split("-")

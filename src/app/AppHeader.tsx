@@ -1,4 +1,5 @@
 import type { Update as OtaUpdate } from "@tauri-apps/plugin-updater";
+import { APP_SHORT_NAME } from "./appName";
 import { useI18n } from "../i18n";
 import LogoMark from "./LogoMark";
 import type { EnvCheck } from "./types";
@@ -37,7 +38,7 @@ export default function AppHeader({
     <header className="app-header">
       <div className="header-left">
         <LogoMark size={22} />
-        <h1>USKMaker</h1>
+        <h1>{APP_SHORT_NAME}</h1>
         {env && envProblems.length === 0 && (
           <div className="env-chips" title={t("subtitle")}>
             <span className="chip ok">✓ {t("envAI")}</span>
@@ -82,9 +83,9 @@ export default function AppHeader({
         <button className="mini-button" onClick={onReviewExisting} disabled={isRunning}>
           {t("reviewExisting")}
         </button>
-        <div className="lang-toggle" role="group" aria-label="Idioma / Language">
-          <button className={lang === "pt" ? "active" : ""} onClick={() => setLang("pt")}>
-            PT
+        <div className="lang-toggle" role="group" aria-label="Język / Language">
+          <button className={lang === "pl" ? "active" : ""} onClick={() => setLang("pl")}>
+            PL
           </button>
           <button className={lang === "en" ? "active" : ""} onClick={() => setLang("en")}>
             EN

@@ -61,7 +61,7 @@ from .i18n import t
 # User-Agent honesto e identificável, como o MusicBrainz exige. Inclui uma
 # forma de contato (o repositório) - é assim que projetos sérios se
 # identificam para a API deles.
-_USER_AGENT = "USKMaker/0.1 (https://github.com/prof-walterfr/USKMaker)"
+_USER_AGENT = "USKMaker-mod-PL/0.1 (https://github.com/Gacek56/UltraStarKaraokeMaker)"
 _MB_BASE = "https://musicbrainz.org/ws/2"
 _CAA_BASE = "https://coverartarchive.org"
 _MB_MIN_INTERVAL = 1.1  # segundos entre chamadas ao MusicBrainz (margem sobre o limite de 1/s)

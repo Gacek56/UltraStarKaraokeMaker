@@ -2,6 +2,7 @@ import type { PipelineResult, QueueItem, QueueStatus, SourceMode } from "./types
 
 // Persistência leve da tela principal (localStorage): preferências e fila.
 export const SETTINGS_KEY = "uskmaker-settings";
+const MOD_KEY = "uskmaker-mod-pl";
 export const WINDOW_KEY = "uskmaker-window";
 
 export interface PersistedSettings {
@@ -35,7 +36,15 @@ export const QUEUE_KEY = "uskmaker-queue";
 
 export function loadSettings(): Partial<PersistedSettings> {
   try {
-    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    const settings: Partial<PersistedSettings> = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    // First run of the mod over the original program: "pt" was only the
+    // original default song language, so let the new default ("pl") apply.
+    if (!localStorage.getItem(MOD_KEY)) {
+      localStorage.setItem(MOD_KEY, "1");
+      if (settings.language === "pt") delete settings.language;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    }
+    return settings;
   } catch {
     return {};
   }

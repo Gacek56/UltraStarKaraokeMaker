@@ -63,6 +63,24 @@ jobs:
       - name: Checar tipos (TypeScript)
         run: npx tsc --noEmit
 
+      # The app runs this script with Windows PowerShell 5.1 and reads its
+      # output as UTF-8: check the syntax and the Polish letters there.
+      - name: Check the AI setup script (syntax and Polish output)
+        shell: powershell
+        run: |
+          $errs = $null
+          $file = (Resolve-Path scripts/setup-sidecar.ps1).Path
+          [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errs)
+          if ($errs) { $errs | Out-String | Write-Host; exit 1 }
+          $text = [IO.File]::ReadAllText($file)
+          $head = $text.Substring(0, $text.IndexOf('$uskDir ='))
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\head.ps1", $head, (New-Object Text.UTF8Encoding($true)))
+          $env:USKMAKER_LANG = "pl"
+          cmd /c "powershell -ExecutionPolicy Bypass -File %RUNNER_TEMP%\head.ps1 -Unattended > %RUNNER_TEMP%\head.log 2>&1"
+          $log = [IO.File]::ReadAllText("$env:RUNNER_TEMP\head.log", [Text.Encoding]::UTF8)
+          $want = "konfiguracja " + [char]0x15B + "rodowiska AI"
+          if (-not $log.Contains($want)) { Write-Host $log; throw "Polish letters are broken in the setup log" }
+
       - name: Testes do rust-core
         run: cargo test --manifest-path rust-core/Cargo.toml
 
@@ -89,7 +107,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar o mínimo para os testes de lógica
-        run: pip install pytest numpy
+        run: pip install pytest numpy pyphen
       - name: pytest
         working-directory: python-sidecar
         # Só os módulos de lógica pura: os demais importam a pilha de IA
@@ -99,4 +117,7 @@ jobs:
             tests/test_video_export_logic.py \
             tests/test_filenames_logic.py \
             tests/test_ultrastar_format_conventions.py \
+            tests/test_i18n_logic.py \
+            tests/test_syllabify_logic.py \
+            tests/test_syllabify_pl.py \
             -v

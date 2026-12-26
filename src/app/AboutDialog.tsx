@@ -1,4 +1,5 @@
 import { useI18n } from "../i18n";
+import { APP_NAME, BASE_VERSION } from "./appName";
 import LogoMark from "./LogoMark";
 
 // Página "Sobre" (overlay): versão, links do projeto e formas de apoio.
@@ -18,9 +19,10 @@ export default function AboutDialog({
     <div className="about-overlay" onClick={onClose}>
       <div className="about-box" onClick={(e) => e.stopPropagation()}>
         <LogoMark size={56} />
-        <h2>{t("aboutTitle")}</h2>
+        <h2>{t("aboutTitle", { name: APP_NAME })}</h2>
         {appVersion && <p className="about-version">{t("aboutVersion", { v: appVersion })}</p>}
         <p className="about-tagline">{t("aboutTagline")}</p>
+        <p>{t("aboutModNote", { base: BASE_VERSION })}</p>
         <p className="about-heart">{t("aboutMadeWith")}</p>
         <p className="about-links">
           <a href="https://github.com/walterfr/UltraStarKaraokeMaker" target="_blank" rel="noreferrer">

@@ -782,6 +782,9 @@ def _syllable_weight(word: str, language: str = "pt") -> int:
     """
     norm = _normalize_word(word)
     spelled = " ".join(expand_numeral(norm, language))
+    if (language or "").lower() == "pl":
+        from .syllabify_pl import syllable_count
+        return max(1, sum(syllable_count(w) for w in spelled.split()))
     return max(1, len(_VOWEL_GROUP_RE.findall(spelled)))
 
 

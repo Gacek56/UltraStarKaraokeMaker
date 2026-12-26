@@ -22,14 +22,25 @@ param([switch]$Unattended)
 
 $ErrorActionPreference = "Stop"
 
+# Messages in the interface language: the app passes USKMAKER_LANG ("pl"/"en");
+# when run by hand, the Windows display language decides. The app reads this
+# output as UTF-8, while Windows PowerShell 5.1 would write the OEM code page,
+# so the encoding is set explicitly (Polish letters came out broken without it).
+$uiLang = if ($env:USKMAKER_LANG) { $env:USKMAKER_LANG } else { (Get-UICulture).TwoLetterISOLanguageName }
+$isPl = $uiLang -like "pl*"
+function Tr($en, $pl) { if ($isPl) { $pl } else { $en } }
+if ($Unattended) {
+    try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $isPl = $false }
+}
+
 function Write-Step($msg)  { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)    { Write-Host "    [OK] $msg" -ForegroundColor Green }
-function Write-Warn2($msg) { Write-Host "    [WARNING] $msg" -ForegroundColor Yellow }
-function Pause-IfInteractive { if (-not $Unattended) { Read-Host "`nPress Enter to exit" } }
-function Fail($msg)        { Write-Host "`n[ERROR] $msg" -ForegroundColor Red; Pause-IfInteractive; exit 1 }
+function Write-Warn2($msg) { Write-Host "    [$(Tr 'WARNING' 'UWAGA')] $msg" -ForegroundColor Yellow }
+function Pause-IfInteractive { if (-not $Unattended) { Read-Host (Tr "`nPress Enter to exit" "`nNaciśnij Enter, żeby zakończyć") } }
+function Fail($msg)        { Write-Host "`n[$(Tr 'ERROR' 'BŁĄD')] $msg" -ForegroundColor Red; Pause-IfInteractive; exit 1 }
 
 Write-Host "=============================================" -ForegroundColor Cyan
-Write-Host " USKMaker - AI environment setup " -ForegroundColor Cyan
+Write-Host (Tr " USKMaker - AI environment setup " " USKMaker mod. PL - konfiguracja środowiska AI ") -ForegroundColor Cyan
 Write-Host "=============================================" -ForegroundColor Cyan
 
 $uskDir = Join-Path $env:LOCALAPPDATA "USKMaker"
@@ -40,7 +51,7 @@ $venvPython = Join-Path $venvDir "Scripts\python.exe"
 # ---------------------------------------------------------------------------
 # 1. Locate the sidecar code (installed alongside the app, as a resource)
 # ---------------------------------------------------------------------------
-Write-Step "Locating the sidecar code"
+Write-Step (Tr "Locating the sidecar code" "Szukam modułu AI")
 
 # This script lives in .../scripts/ and python-sidecar is its SIBLING folder
 # (when shipped through the Tauri installer, both sit under resources/_up_/).
@@ -72,10 +83,10 @@ if (-not $sidecarDir) {
     )
     $sidecarDir = $candidates | Where-Object { Test-Path (Join-Path $_ "requirements.txt") } | Select-Object -First 1
     if (-not $sidecarDir) {
-        Fail "Could not find the python-sidecar folder. Run this script from the USKMaker installation folder."
+        Fail (Tr "Could not find the python-sidecar folder. Run this script from the USKMaker installation folder." "Nie znaleziono folderu python-sidecar. Uruchom ten skrypt z folderu instalacji USKMaker.")
     }
 }
-Write-Ok "Sidecar at: $sidecarDir"
+Write-Ok (Tr "Sidecar at: $sidecarDir" "Moduł AI: $sidecarDir")
 
 # Resolved once, here, because $sidecarDir has just been proven to contain it
 # (that is how it was chosen). Both install steps below feed this same file to
@@ -92,17 +103,17 @@ New-Item -ItemType Directory -Force -Path $binDir | Out-Null
 # ---------------------------------------------------------------------------
 # 2. Download uv (needs no pre-existing Python - it installs Python 3.12 itself)
 # ---------------------------------------------------------------------------
-Write-Step "Setting up uv (Python/package manager)"
+Write-Step (Tr "Setting up uv (Python/package manager)" "Przygotowuję uv (menedżer Pythona i pakietów)")
 
 $uvExe = Join-Path $binDir "uv.exe"
 if (Test-Path $uvExe) {
-    Write-Ok "uv already exists in $binDir"
+    Write-Ok (Tr "uv already exists in $binDir" "uv jest już w $binDir")
 } else {
     try {
         $uvZipUrl   = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
         $uvZip      = Join-Path $env:TEMP "uskmaker-uv.zip"
         $uvExtract  = Join-Path $env:TEMP "uskmaker-uv-extract"
-        Write-Host "    Downloading uv..."
+        Write-Host (Tr "    Downloading uv..." "    Pobieram uv...")
         Invoke-WebRequest -Uri $uvZipUrl -OutFile $uvZip -UseBasicParsing
         if (Test-Path $uvExtract) { Remove-Item -Recurse -Force $uvExtract }
         Expand-Archive -Path $uvZip -DestinationPath $uvExtract -Force
@@ -111,9 +122,9 @@ if (Test-Path $uvExe) {
         Copy-Item $srcUv.FullName $uvExe -Force
         Remove-Item $uvZip -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $uvExtract -ErrorAction SilentlyContinue
-        Write-Ok "uv installed in $binDir"
+        Write-Ok (Tr "uv installed in $binDir" "uv zainstalowany w $binDir")
     } catch {
-        Fail "Failed to download uv: $($_.Exception.Message)"
+        Fail (Tr "Failed to download uv: $($_.Exception.Message)" "Nie udało się pobrać uv: $($_.Exception.Message)")
     }
 }
 
@@ -141,7 +152,7 @@ if (Test-Path $uvExe) {
 # The rule is DELIBERATELY CONSERVATIVE: only 12.0 and above switches to cu128.
 # An older card follows exactly the same path as before, so this fix cannot
 # regress anyone who was already working.
-Write-Step "Detecting the GPU"
+Write-Step (Tr "Detecting the GPU" "Wykrywam kartę graficzną")
 
 $hasNvidia = $false
 try {
@@ -215,18 +226,18 @@ if ($hasNvidia) {
     }
 
     if ($capNumber -ge 12.0) {
-        Write-Ok "NVIDIA Blackwell GPU or newer detected (compute $computeCap) - torch with CUDA (cu128)."
+        Write-Ok (Tr "NVIDIA Blackwell GPU or newer detected (compute $computeCap) - torch with CUDA (cu128)." "Wykryto kartę NVIDIA Blackwell lub nowszą (compute $computeCap) - torch z CUDA (cu128).")
         $torchIndex = "https://download.pytorch.org/whl/cu128"
     } elseif ($capNumber -gt 0) {
-        Write-Ok "NVIDIA GPU detected (compute $computeCap) - torch with CUDA (cu126)."
+        Write-Ok (Tr "NVIDIA GPU detected (compute $computeCap) - torch with CUDA (cu126)." "Wykryto kartę NVIDIA (compute $computeCap) - torch z CUDA (cu126).")
         $torchIndex = "https://download.pytorch.org/whl/cu126"
     } else {
-        Write-Warn2 "NVIDIA GPU detected, but the compute capability could not be read - using cu126 (default)."
+        Write-Warn2 (Tr "NVIDIA GPU detected, but the compute capability could not be read - using cu126 (default)." "Wykryto kartę NVIDIA, ale nie udało się odczytać jej możliwości - używam cu126 (domyślnie).")
         $torchIndex = "https://download.pytorch.org/whl/cu126"
     }
 } elseif ($isAmd) {
     $gpuLabel = if ($amdGpuName) { $amdGpuName } else { "AMD GPU" }
-    Write-Ok "$gpuLabel detected - torch with ROCm ($rocmFamily, AMD nightly build)."
+    Write-Ok (Tr "$gpuLabel detected - torch with ROCm ($rocmFamily, AMD nightly build)." "Wykryto $gpuLabel - torch z ROCm ($rocmFamily, wersja nocna AMD).")
     $torchIndex = "$rocmIndexBase/$rocmFamily"
     # torch ROCm (libomp140) and the CTranslate2 ROCm build (libiomp5md) each
     # bring an OpenMP runtime, and Intel's aborts when it finds the other one
@@ -235,9 +246,9 @@ if ($hasNvidia) {
     $env:KMP_DUPLICATE_LIB_OK = "TRUE"
 } else {
     if ($amdGpuName) {
-        Write-Warn2 "$amdGpuName detected, but there is no ROCm torch for it on Windows yet - CPU torch."
+        Write-Warn2 (Tr "$amdGpuName detected, but there is no ROCm torch for it on Windows yet - CPU torch." "Wykryto $amdGpuName, ale nie ma jeszcze dla niej wersji ROCm na Windows - torch na procesor.")
     }
-    Write-Warn2 "No NVIDIA GPU detected - CPU torch (it works, but ~10 min per song)."
+    Write-Warn2 (Tr "No NVIDIA GPU detected - CPU torch (it works, but ~10 min per song)." "Nie wykryto karty NVIDIA - torch na procesor (działa, ale ok. 10 min na piosenkę).")
     $torchIndex = "https://download.pytorch.org/whl/cpu"
 }
 
@@ -252,31 +263,31 @@ $torchLabel = if ($isAmd) { "ROCm $rocmFamily" } elseif ($torchChannel -eq 'cpu'
 # ---------------------------------------------------------------------------
 # 4. Create the venv with Python 3.12 (uv downloads Python if needed)
 # ---------------------------------------------------------------------------
-Write-Step "Creating the virtual environment (Python 3.12 via uv)"
+Write-Step (Tr "Creating the virtual environment (Python 3.12 via uv)" "Tworzę środowisko wirtualne (Python 3.12 przez uv)")
 
 if (Test-Path $venvPython) {
-    Write-Warn2 "A venv already exists at $venvDir - it will be reused."
+    Write-Warn2 (Tr "A venv already exists at $venvDir - it will be reused." "Środowisko już istnieje w $venvDir - użyję go ponownie.")
 } else {
     & $uvExe venv --python 3.12 "$venvDir"
-    if ($LASTEXITCODE -ne 0) { Fail "Failed to create the venv with uv." }
-    Write-Ok "venv created at: $venvDir"
+    if ($LASTEXITCODE -ne 0) { Fail (Tr "Failed to create the venv with uv." "Nie udało się utworzyć środowiska przez uv.") }
+    Write-Ok (Tr "venv created at: $venvDir" "Środowisko utworzone w: $venvDir")
 }
 
 # ---------------------------------------------------------------------------
 # 5. Bundled ffmpeg (with libvorbis) in %LOCALAPPDATA%\USKMaker\bin
 #     Removes the need to have ffmpeg on the system PATH.
 # ---------------------------------------------------------------------------
-Write-Step "Setting up the bundled ffmpeg"
+Write-Step (Tr "Setting up the bundled ffmpeg" "Przygotowuję ffmpeg")
 
 $ffmpegExe = Join-Path $binDir "ffmpeg.exe"
 if (Test-Path $ffmpegExe) {
-    Write-Ok "The bundled ffmpeg already exists in $binDir"
+    Write-Ok (Tr "The bundled ffmpeg already exists in $binDir" "ffmpeg jest już w $binDir")
 } else {
     try {
         $zipUrl     = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
         $zipPath    = Join-Path $env:TEMP "uskmaker-ffmpeg.zip"
         $extractDir = Join-Path $env:TEMP "uskmaker-ffmpeg-extract"
-        Write-Host "    Downloading ffmpeg (~90 MB)..."
+        Write-Host (Tr "    Downloading ffmpeg (~90 MB)..." "    Pobieram ffmpeg (ok. 90 MB)...")
         Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
         if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
         Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
@@ -288,10 +299,10 @@ if (Test-Path $ffmpegExe) {
         if (Test-Path $srcProbe) { Copy-Item $srcProbe (Join-Path $binDir "ffprobe.exe") -Force }
         Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $extractDir -ErrorAction SilentlyContinue
-        Write-Ok "Bundled ffmpeg installed in $binDir"
+        Write-Ok (Tr "Bundled ffmpeg installed in $binDir" "ffmpeg zainstalowany w $binDir")
     } catch {
-        Write-Warn2 "Failed to download the bundled ffmpeg: $($_.Exception.Message)"
-        Write-Warn2 "The app still works if you have ffmpeg (with libvorbis) on your PATH."
+        Write-Warn2 (Tr "Failed to download the bundled ffmpeg: $($_.Exception.Message)" "Nie udało się pobrać ffmpeg: $($_.Exception.Message)")
+        Write-Warn2 (Tr "The app still works if you have ffmpeg (with libvorbis) on your PATH." "Program zadziała, jeśli masz ffmpeg (z libvorbis) w zmiennej PATH.")
     }
 }
 
@@ -324,20 +335,20 @@ if (Test-Path $ffmpegExe) {
 # this folder itself - see _expose_ffmpeg_dlls in pipeline/proc_utils.py.
 #
 # NON-FATAL by design: everything else works without these.
-Write-Step "Setting up the FFmpeg shared libraries (for torchcodec)"
+Write-Step (Tr "Setting up the FFmpeg shared libraries (for torchcodec)" "Przygotowuję biblioteki współdzielone FFmpeg (dla torchcodec)")
 
 $ffLibs = @("avcodec-61.dll", "avfilter-10.dll", "avformat-61.dll", "avutil-59.dll",
             "postproc-58.dll", "swresample-5.dll", "swscale-8.dll")
 $missingLibs = @($ffLibs | Where-Object { -not (Test-Path (Join-Path $binDir $_)) })
 
 if ($missingLibs.Count -eq 0) {
-    Write-Ok "FFmpeg shared libraries already present in $binDir"
+    Write-Ok (Tr "FFmpeg shared libraries already present in $binDir" "Biblioteki FFmpeg są już w $binDir")
 } else {
     try {
         $shUrl = "https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-full_build-shared.zip"
         $shZip = Join-Path $env:TEMP "uskmaker-ffmpeg7-shared.zip"
         $shDir = Join-Path $env:TEMP "uskmaker-ffmpeg7-extract"
-        Write-Host "    Downloading the FFmpeg 7.1.1 shared build (~72 MB)..."
+        Write-Host (Tr "    Downloading the FFmpeg 7.1.1 shared build (~72 MB)..." "    Pobieram biblioteki FFmpeg 7.1.1 (ok. 72 MB)...")
         Invoke-WebRequest -Uri $shUrl -OutFile $shZip -UseBasicParsing
         if (Test-Path $shDir) { Remove-Item -Recurse -Force $shDir }
         Expand-Archive -Path $shZip -DestinationPath $shDir -Force
@@ -348,10 +359,10 @@ if ($missingLibs.Count -eq 0) {
         }
         Remove-Item $shZip -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $shDir -ErrorAction SilentlyContinue
-        Write-Ok "FFmpeg shared libraries installed in $binDir"
+        Write-Ok (Tr "FFmpeg shared libraries installed in $binDir" "Biblioteki FFmpeg zainstalowane w $binDir")
     } catch {
-        Write-Warn2 "Could not install the FFmpeg shared libraries: $($_.Exception.Message)"
-        Write-Warn2 "  Not fatal - the app still works; only torchcodec stays unavailable."
+        Write-Warn2 (Tr "Could not install the FFmpeg shared libraries: $($_.Exception.Message)" "Nie udało się zainstalować bibliotek FFmpeg: $($_.Exception.Message)")
+        Write-Warn2 (Tr "  Not fatal - the app still works; only torchcodec stays unavailable." "  To nie przeszkadza - program działa, niedostępny jest tylko torchcodec.")
     }
 }
 
@@ -376,17 +387,17 @@ if ($missingLibs.Count -eq 0) {
 # where yt-dlp looks for a runtime. No flag to pass, nothing else to wire.
 #
 # NON-FATAL by design: without it, downloads behave exactly as they do today.
-Write-Step "Setting up Deno (the JavaScript runtime yt-dlp uses for YouTube)"
+Write-Step (Tr "Setting up Deno (the JavaScript runtime yt-dlp uses for YouTube)" "Przygotowuję Deno (potrzebne yt-dlp do YouTube)")
 
 $denoExe = Join-Path $binDir "deno.exe"
 if (Test-Path $denoExe) {
-    Write-Ok "Deno is already in $binDir"
+    Write-Ok (Tr "Deno is already in $binDir" "Deno jest już w $binDir")
 } else {
     try {
         $denoUrl = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
         $denoZip = Join-Path $env:TEMP "uskmaker-deno.zip"
         $denoDir = Join-Path $env:TEMP "uskmaker-deno-extract"
-        Write-Host "    Downloading Deno (~41 MB)..."
+        Write-Host (Tr "    Downloading Deno (~41 MB)..." "    Pobieram Deno (ok. 41 MB)...")
         Invoke-WebRequest -Uri $denoUrl -OutFile $denoZip -UseBasicParsing
         if (Test-Path $denoDir) { Remove-Item -Recurse -Force $denoDir }
         Expand-Archive -Path $denoZip -DestinationPath $denoDir -Force
@@ -395,10 +406,10 @@ if (Test-Path $denoExe) {
         Copy-Item $srcDeno.FullName $denoExe -Force
         Remove-Item $denoZip -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $denoDir -ErrorAction SilentlyContinue
-        Write-Ok "Deno installed in $binDir"
+        Write-Ok (Tr "Deno installed in $binDir" "Deno zainstalowane w $binDir")
     } catch {
-        Write-Warn2 "Could not install Deno: $($_.Exception.Message)"
-        Write-Warn2 "  Not fatal - downloads still work, but YouTube may offer fewer formats."
+        Write-Warn2 (Tr "Could not install Deno: $($_.Exception.Message)" "Nie udało się zainstalować Deno: $($_.Exception.Message)")
+        Write-Warn2 (Tr "  Not fatal - downloads still work, but YouTube may offer fewer formats." "  To nie przeszkadza - pobieranie działa, ale YouTube może udostępnić mniej formatów.")
     }
 }
 
@@ -442,7 +453,7 @@ $torchPin = @("torch~=2.8.0", "torchaudio~=2.8.0", "torchvision~=0.23.0")
 $rocmTag = "rocm7.13.0a20260421"
 $rocmTorchPin = @("torch==2.9.1+$rocmTag", "torchaudio==2.9.0+$rocmTag", "torchvision==0.24.0+$rocmTag")
 
-Write-Step "Installing torch ($torchLabel) - this may take several minutes"
+Write-Step (Tr "Installing torch ($torchLabel) - this may take several minutes" "Instaluję torch ($torchLabel) - może to potrwać kilka minut")
 if ($isAmd) {
     # The family index carries torch and AMD's runtime packages (rocm-sdk-*);
     # the plain dependencies (sympy, networkx...) come from PyPI.
@@ -453,7 +464,7 @@ if ($isAmd) {
     # the whole setup. From here on the AMD path is off ($isAmd drives step 6's
     # overrides, the CTranslate2 ROCm step and the validation).
     if ($LASTEXITCODE -ne 0) {
-        Write-Warn2 "Could not install torch for ROCm $rocmFamily - falling back to CPU torch."
+        Write-Warn2 (Tr "Could not install torch for ROCm $rocmFamily - falling back to CPU torch." "Nie udało się zainstalować torch dla ROCm $rocmFamily - używam wersji na procesor.")
         $isAmd = $false
         $torchIndex = "https://download.pytorch.org/whl/cpu"
         $torchLabel = 'CPU'
@@ -462,7 +473,7 @@ if ($isAmd) {
 } else {
     & $uvExe pip install --python "$venvPython" @torchPin --index-url $torchIndex
 }
-if ($LASTEXITCODE -ne 0) { Fail "Failed to install torch." }
+if ($LASTEXITCODE -ne 0) { Fail (Tr "Failed to install torch." "Nie udało się zainstalować torch.") }
 
 # ---------------------------------------------------------------------------
 # UNTIL 2026-09-05 THIS STEP UPDATED NOTHING AT ALL.
@@ -498,7 +509,7 @@ if ($LASTEXITCODE -ne 0) { Fail "Failed to install torch." }
 # cannot be read, we update NOTHING: the old behaviour is the safe fallback.
 # Better to be out of date than to lose the graphics card.
 # ---------------------------------------------------------------------------
-Write-Step "Preparing the update (protecting the installed torch)"
+Write-Step (Tr "Preparing the update (protecting the installed torch)" "Przygotowuję aktualizację (chroniąc zainstalowany torch)")
 
 # uv SPLITS THE VALUE OF `--constraints` ON WHITESPACE. Measured 2026-09-05:
 # `-c`, `--constraints`, `--constraints=VALUE` and the UV_CONSTRAINT
@@ -542,21 +553,21 @@ $ErrorActionPreference = $prevEAP
 $torchFrozen = @($frozen | Where-Object { $_ -match '^(torch|torchaudio|torchvision)==' })
 
 if ($torchFrozen.Count -eq 0) {
-    Write-Warn2 "Could not read the installed torch version."
-    Write-Warn2 "  To be safe, the dependencies will NOT be updated on this run"
-    Write-Warn2 "  (updating without that protection could swap CUDA torch for a CPU one)."
+    Write-Warn2 (Tr "Could not read the installed torch version." "Nie udało się odczytać zainstalowanej wersji torch.")
+    Write-Warn2 (Tr "  To be safe, the dependencies will NOT be updated on this run" "  Dla bezpieczeństwa biblioteki NIE będą teraz aktualizowane")
+    Write-Warn2 (Tr "  (updating without that protection could swap CUDA torch for a CPU one)." "  (bez tej ochrony torch z CUDA mógłby zostać zamieniony na wersję na procesor).")
 } else {
     Set-Content -Path $constraintsFile -Value $torchFrozen -Encoding ASCII
     # Must run AFTER the file exists - the short name is read from the file.
     $constraintsArg = Get-UvSafePath $constraintsFile
     if ($constraintsArg) {
         $upgradeArgs = @("--upgrade", "-c", $constraintsArg)
-        Write-Ok "Updating is ON. Frozen: $($torchFrozen -join ', ')"
+        Write-Ok (Tr "Updating is ON. Frozen: $($torchFrozen -join ', ')" "Aktualizacja WŁĄCZONA. Bez zmian zostają: $($torchFrozen -join ', ')")
     } else {
-        Write-Warn2 "The temporary folder path contains a space and Windows has no"
-        Write-Warn2 "  short name for it, and uv cannot be given a path like that."
-        Write-Warn2 "  The dependencies will NOT be updated on this run - protecting the"
-        Write-Warn2 "  CUDA torch matters more than being up to date."
+        Write-Warn2 (Tr "The temporary folder path contains a space and Windows has no" "Ścieżka folderu tymczasowego zawiera spację, a Windows nie ma dla niej")
+        Write-Warn2 (Tr "  short name for it, and uv cannot be given a path like that." "  krótkiej nazwy, więc nie można jej przekazać do uv.")
+        Write-Warn2 (Tr "  The dependencies will NOT be updated on this run - protecting the" "  Biblioteki NIE będą teraz aktualizowane - ochrona wersji")
+        Write-Warn2 (Tr "  CUDA torch matters more than being up to date." "  torch z CUDA jest ważniejsza niż aktualność.")
     }
 }
 
@@ -583,7 +594,7 @@ if ($torchFrozen.Count -eq 0) {
 # One command, one resolution: every ceiling in requirements.txt applies, the
 # per-machine extra still gets picked, and no path is mishandled.
 $sepExtra = if ($hasNvidia) { 'gpu' } else { 'cpu' }
-Write-Step "Installing/updating the pipeline dependencies (audio-separator extra [$sepExtra])"
+Write-Step (Tr "Installing/updating the pipeline dependencies (audio-separator extra [$sepExtra])" "Instaluję/aktualizuję biblioteki AI (audio-separator [$sepExtra])")
 # onnxruntime-gpu: teto <1.21.0 necessário no Windows com CUDA 12 / Torch 2.8+cu126.
 # A partir da 1.21/1.27 o onnxruntime-gpu no PyPI é compilado contra CUDA 13
 # (exige cublasLt64_13.dll que não existe no CUDA 12, caindo silenciosamente para CPU).
@@ -622,7 +633,7 @@ if ($isAmd) {
     Pop-Location
     Remove-Item (Join-Path $env:TEMP $amdOverridesName) -Force -ErrorAction SilentlyContinue
 }
-if ($depsExit -ne 0) { Fail "Failed to install the dependencies (requirements.txt + audio-separator[$sepExtra])." }
+if ($depsExit -ne 0) { Fail (Tr "Failed to install the dependencies (requirements.txt + audio-separator[$sepExtra])." "Nie udało się zainstalować bibliotek (requirements.txt + audio-separator[$sepExtra]).") }
 
 Remove-Item $constraintsFile -Force -ErrorAction SilentlyContinue
 
@@ -649,19 +660,19 @@ $vcDlls = @('msvcp140.dll', 'msvcp140_1.dll', 'vcomp140.dll')
 $sys32 = Join-Path $env:WINDIR 'System32'
 $missingVc = @($vcDlls | Where-Object { -not (Test-Path (Join-Path $sys32 $_)) })
 if ($missingVc.Count -gt 0) {
-    Write-Step "Installing the Visual C++ runtime DLLs missing from Windows ($($missingVc -join ', '))"
+    Write-Step (Tr "Installing the Visual C++ runtime DLLs missing from Windows ($($missingVc -join ', '))" "Instaluję brakujące w Windowsie biblioteki Visual C++ ($($missingVc -join ', '))")
     & $uvExe pip install --python "$venvPython" "msvc-runtime"
-    if ($LASTEXITCODE -ne 0) { Fail "Failed to install msvc-runtime (Visual C++ runtime DLLs)." }
+    if ($LASTEXITCODE -ne 0) { Fail (Tr "Failed to install msvc-runtime (Visual C++ runtime DLLs)." "Nie udało się zainstalować msvc-runtime (biblioteki Visual C++).") }
     $basePrefix = "$(& $venvPython -c "import sys; print(sys.base_prefix)" | Select-Object -Last 1)".Trim()
     $sitePkgs = Join-Path $venvDir "Lib\site-packages"
     try {
         foreach ($dll in $missingVc) { Copy-Item (Join-Path $venvDir $dll) $basePrefix -Force -ErrorAction Stop }
-        Write-Ok "Copied next to $basePrefix\python.exe"
+        Write-Ok (Tr "Copied next to $basePrefix\python.exe" "Skopiowano obok $basePrefix\python.exe")
     } catch {
         foreach ($sub in @('torch\lib', 'torchaudio\lib', 'onnxruntime\capi')) {
             foreach ($dll in $missingVc) { Copy-Item (Join-Path $venvDir $dll) (Join-Path $sitePkgs $sub) -Force }
         }
-        Write-Ok "Copied into torch, torchaudio and onnxruntime ($basePrefix is read-only)"
+        Write-Ok (Tr "Copied into torch, torchaudio and onnxruntime ($basePrefix is read-only)" "Skopiowano do torch, torchaudio i onnxruntime ($basePrefix jest tylko do odczytu)")
     }
 }
 
@@ -677,12 +688,12 @@ if ($missingVc.Count -gt 0) {
 # same words. NON-FATAL by design: if anything fails, Whisper keeps the CPU.
 # Skipped when CTranslate2 already sees the GPU (re-runs/updates of the setup).
 if ($isAmd) {
-    Write-Step "Setting up Whisper on the AMD GPU (CTranslate2 ROCm build)"
+    Write-Step (Tr "Setting up Whisper on the AMD GPU (CTranslate2 ROCm build)" "Przygotowuję Whispera na karcie AMD (CTranslate2 ROCm)")
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $ct2Gpus = (& $venvPython -c "import torch, ctranslate2; print(ctranslate2.get_cuda_device_count())" 2>$null | Select-Object -Last 1)
     if ("$ct2Gpus".Trim() -match '^[1-9]') {
-        Write-Ok "CTranslate2 already uses the GPU."
+        Write-Ok (Tr "CTranslate2 already uses the GPU." "CTranslate2 już używa karty graficznej.")
     } else {
         $ct2Dir = Join-Path $env:TEMP "uskmaker-ct2-rocm"
         $ct2Zip = Join-Path $env:TEMP "uskmaker-ct2-rocm.zip"
@@ -691,7 +702,7 @@ if ($isAmd) {
             $pyTag = "$(& $venvPython -c "import sys; print('cp%d%d' % sys.version_info[:2])" 2>$null | Select-Object -Last 1)".Trim()
             if ($ct2Ver -notmatch '^\d+\.\d+\.\d+$') { throw "could not read the installed ctranslate2 version" }
             $ct2Url = "https://github.com/OpenNMT/CTranslate2/releases/download/v$ct2Ver/rocm-python-wheels-Windows.zip"
-            Write-Host "    Downloading the CTranslate2 $ct2Ver ROCm wheels (~185 MB)..."
+            Write-Host (Tr "    Downloading the CTranslate2 $ct2Ver ROCm wheels (~185 MB)..." "    Pobieram CTranslate2 $ct2Ver ROCm (ok. 185 MB)...")
             Invoke-WebRequest -Uri $ct2Url -OutFile $ct2Zip -UseBasicParsing
             if (Test-Path $ct2Dir) { Remove-Item -Recurse -Force $ct2Dir }
             Expand-Archive -Path $ct2Zip -DestinationPath $ct2Dir -Force
@@ -711,10 +722,10 @@ if ($isAmd) {
                 & $uvExe pip install --python "$venvPython" --no-deps --reinstall "ctranslate2==$ct2Ver"
                 throw "the ROCm build of CTranslate2 does not import here - put the PyPI one back"
             }
-            Write-Ok "CTranslate2 $ct2Ver (ROCm) installed - Whisper on the GPU."
+            Write-Ok (Tr "CTranslate2 $ct2Ver (ROCm) installed - Whisper on the GPU." "CTranslate2 $ct2Ver (ROCm) zainstalowany - Whisper na karcie graficznej.")
         } catch {
-            Write-Warn2 "Could not set up Whisper on the GPU: $($_.Exception.Message)"
-            Write-Warn2 "  Not fatal - Whisper runs on the CPU; separation and alignment stay on the GPU."
+            Write-Warn2 (Tr "Could not set up Whisper on the GPU: $($_.Exception.Message)" "Nie udało się przygotować Whispera na karcie graficznej: $($_.Exception.Message)")
+            Write-Warn2 (Tr "  Not fatal - Whisper runs on the CPU; separation and alignment stay on the GPU." "  To nie przeszkadza - Whisper działa na procesorze, a oddzielanie i dopasowanie na karcie.")
         }
         Remove-Item $ct2Zip -Force -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $ct2Dir -ErrorAction SilentlyContinue
@@ -725,7 +736,7 @@ if ($isAmd) {
 # ---------------------------------------------------------------------------
 # 7. Final validation
 # ---------------------------------------------------------------------------
-Write-Step "Validating the installation"
+Write-Step (Tr "Validating the installation" "Sprawdzam instalację")
 
 # (the same PS 5.1 shielding as the import validation below: EAP=Continue while
 # capturing, and the verdict taken from the exit code, otherwise a stderr line
@@ -736,9 +747,9 @@ $cudaOut = & $venvPython -c "import torch; print(torch.cuda.is_available())" 2>&
 $cudaExit = $LASTEXITCODE
 $ErrorActionPreference = $prevEAP
 if ($cudaExit -ne 0) {
-    Write-Host "    [FAILED] import torch - end of the traceback:" -ForegroundColor Red
+    Write-Host (Tr "    [FAILED] import torch - end of the traceback:" "    [BŁĄD] import torch - koniec komunikatu błędu:") -ForegroundColor Red
     $cudaOut | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray }
-    Fail "torch did not import - the environment is NOT ready. The cause is in the lines above."
+    Fail (Tr "torch did not import - the environment is NOT ready. The cause is in the lines above." "Nie udało się wczytać torch - środowisko NIE jest gotowe. Przyczyna jest w liniach powyżej.")
 }
 $cudaCheck = ($cudaOut | Where-Object { $_ -match '^(True|False)$' } | Select-Object -Last 1)
 if ($hasNvidia -and $cudaCheck -ne "True") {
@@ -746,30 +757,30 @@ if ($hasNvidia -and $cudaCheck -ne "True") {
     # it was a CPU torch installed through faulty detection, or a CUDA build
     # without the card's kernels. Naming the two real suspects saves a lot of
     # time.
-    Write-Warn2 "NVIDIA GPU detected but torch is not seeing CUDA."
-    Write-Warn2 "  Suspects, in this order: (1) a CPU torch was installed"
-    Write-Warn2 "  (run this script again with the GPU visible to nvidia-smi);"
-    Write-Warn2 "  (2) the CUDA build does not cover the card's generation; (3) the driver."
+    Write-Warn2 (Tr "NVIDIA GPU detected but torch is not seeing CUDA." "Wykryto kartę NVIDIA, ale torch nie widzi CUDA.")
+    Write-Warn2 (Tr "  Suspects, in this order: (1) a CPU torch was installed" "  Możliwe przyczyny, po kolei: (1) zainstalowano torch na procesor")
+    Write-Warn2 (Tr "  (run this script again with the GPU visible to nvidia-smi);" "  (uruchom konfigurację ponownie, gdy nvidia-smi widzi kartę);")
+    Write-Warn2 (Tr "  (2) the CUDA build does not cover the card's generation; (3) the driver." "  (2) ta wersja CUDA nie obsługuje tej generacji kart; (3) sterownik.")
 } elseif ($isAmd -and $cudaCheck -ne "True") {
     # Suspects in the order they tend to happen on Windows + AMD.
-    Write-Warn2 "AMD GPU detected but torch (ROCm $rocmFamily) is not seeing it - running on the CPU."
-    Write-Warn2 "  Suspects, in this order: (1) an old AMD Adrenalin driver (update it);"
-    Write-Warn2 "  (2) the card is not in the $rocmFamily build (USKMAKER_ROCM_FAMILY=<family> picks another);"
-    Write-Warn2 "  (3) an integrated Radeon is device 0 (set HIP_VISIBLE_DEVICES to the dedicated card)."
+    Write-Warn2 (Tr "AMD GPU detected but torch (ROCm $rocmFamily) is not seeing it - running on the CPU." "Wykryto kartę AMD, ale torch (ROCm $rocmFamily) jej nie widzi - praca na procesorze.")
+    Write-Warn2 (Tr "  Suspects, in this order: (1) an old AMD Adrenalin driver (update it);" "  Możliwe przyczyny, po kolei: (1) stary sterownik AMD Adrenalin (zaktualizuj go);")
+    Write-Warn2 (Tr "  (2) the card is not in the $rocmFamily build (USKMAKER_ROCM_FAMILY=<family> picks another);" "  (2) wersja $rocmFamily nie obejmuje tej karty (inną wybiera USKMAKER_ROCM_FAMILY=<rodzina>);")
+    Write-Warn2 (Tr "  (3) an integrated Radeon is device 0 (set HIP_VISIBLE_DEVICES to the dedicated card)." "  (3) urządzeniem 0 jest zintegrowany Radeon (ustaw HIP_VISIBLE_DEVICES na właściwą kartę).")
 } elseif ($isAmd) {
     $prevEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $amdOut = & $venvPython -c "import torch, ctranslate2; print(torch.cuda.get_device_name(0)); print(ctranslate2.get_cuda_device_count())" 2>$null | ForEach-Object { "$_" }
     $ErrorActionPreference = $prevEAP
     $amdName = ($amdOut | Select-Object -First 1)
-    Write-Ok "torch installed (ROCm $rocmFamily, GPU: $amdName)"
+    Write-Ok (Tr "torch installed (ROCm $rocmFamily, GPU: $amdName)" "torch zainstalowany (ROCm $rocmFamily, karta: $amdName)")
     if ("$($amdOut | Select-Object -Last 1)".Trim() -match '^[1-9]') {
-        Write-Ok "Whisper (CTranslate2) on the GPU"
+        Write-Ok (Tr "Whisper (CTranslate2) on the GPU" "Whisper (CTranslate2) na karcie graficznej")
     } else {
-        Write-Warn2 "Whisper (CTranslate2) on the CPU - separation and alignment are on the GPU."
+        Write-Warn2 (Tr "Whisper (CTranslate2) on the CPU - separation and alignment are on the GPU." "Whisper (CTranslate2) na procesorze - oddzielanie i dopasowanie na karcie graficznej.")
     }
 } else {
-    Write-Ok "torch installed (CUDA available: $cudaCheck)"
+    Write-Ok (Tr "torch installed (CUDA available: $cudaCheck)" "torch zainstalowany (CUDA dostępne: $cudaCheck)")
 }
 
 # torchcodec check, done THE WAY THE APP DOES IT. Importing torchcodec without
@@ -783,9 +794,9 @@ $tcOut = & $venvPython -c $tcCode 2>&1 | ForEach-Object { "$_" }
 $tcExit = $LASTEXITCODE
 $ErrorActionPreference = $prevEAP
 if ($tcExit -eq 0 -and ($tcOut -join "`n") -match 'TC_OK') {
-    Write-Ok "torchcodec loads (FFmpeg shared libraries found)"
+    Write-Ok (Tr "torchcodec loads (FFmpeg shared libraries found)" "torchcodec działa (znaleziono biblioteki FFmpeg)")
 } else {
-    Write-Warn2 "torchcodec does not load - harmless today, the older decoders still work."
+    Write-Warn2 (Tr "torchcodec does not load - harmless today, the older decoders still work." "torchcodec nie działa - to nie przeszkadza, starsze dekodery nadal działają.")
 }
 
 # Each module is tested SEPARATELY and with stderr captured safely.
@@ -834,40 +845,51 @@ foreach ($mod in ($coreModules + $optionalModules)) {
         Write-Ok "import $mod"
     } else {
         if ($optionalModules -contains $mod) { $failedOptional += $mod } else { $failedCore += $mod }
-        Write-Host "    [FAILED] import $mod - end of the traceback:" -ForegroundColor Red
+        Write-Host (Tr "    [FAILED] import $mod - end of the traceback:" "    [BŁĄD] import $mod - koniec komunikatu błędu:") -ForegroundColor Red
         $importOut | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray }
     }
 }
 $ErrorActionPreference = $prevEAP
 
 if ($failedOptional.Count -gt 0) {
-    Write-Warn2 @"
+    Write-Warn2 (Tr @"
 An optional module did not import: $($failedOptional -join ', '). The app WORKS without it - the
 pipeline falls back to the Demucs stem (you lose only the lead-vocal rescue,
 which improves separation on some songs). Common cause: the Microsoft Visual
 C++ Redistributable, which onnxruntime needs, is missing. To re-enable the
 rescue: install the VC++ Redistributable (x64) and run this setup again.
-"@
+"@ @"
+Opcjonalny moduł nie działa: $($failedOptional -join ', '). Program DZIAŁA bez niego -
+używa wtedy wokalu z Demucs (tracisz tylko wydzielanie głosu głównego, które
+poprawia niektóre piosenki). Częsta przyczyna: brak Microsoft Visual C++
+Redistributable. Żeby to włączyć: zainstaluj VC++ Redistributable (x64)
+i uruchom konfigurację ponownie.
+"@)
 }
 
 if ($failedCore.Count -eq 0) {
-    Write-Ok "The essential pipeline libraries imported successfully."
+    Write-Ok (Tr "The essential pipeline libraries imported successfully." "Wszystkie niezbędne biblioteki działają.")
 } else {
     # FAILURE (not a warning): without these libraries the app does NOT
     # generate - the sidecar dies on import, before it can write any log.
     # Ending here with a green banner is exactly what confused a user
     # (2026-07-16).
-    Fail @"
+    Fail (Tr @"
 These essential libraries did not import: $($failedCore -join ', ') - the environment is NOT ready.
 
 The cause is in the traceback lines above (the last line is the exception).
 Run this setup again. If it persists, open an issue and attach those lines.
-"@
+"@ @"
+Te niezbędne biblioteki nie działają: $($failedCore -join ', ') - środowisko NIE jest gotowe.
+
+Przyczyna jest w liniach powyżej (ostatnia linia to błąd).
+Uruchom konfigurację ponownie. Jeśli problem się powtórzy, zapisz te linie i zgłoś je.
+"@)
 }
 
 Write-Host "`n=============================================" -ForegroundColor Green
-Write-Host " Setup complete! You can now use USKMaker." -ForegroundColor Green
+Write-Host (Tr " Setup complete! You can now use USKMaker." " Konfiguracja zakończona! Możesz już używać programu USKMaker.") -ForegroundColor Green
 Write-Host "=============================================" -ForegroundColor Green
-Write-Host " On the first song, the AI models (Demucs/Whisper)"
-Write-Host " will be downloaded automatically (~2 GB, first time only)."
+Write-Host (Tr " On the first song, the AI models (Demucs/Whisper)" " Przy pierwszej piosence modele AI (Demucs/Whisper)")
+Write-Host (Tr " will be downloaded automatically (~2 GB, first time only)." " pobiorą się automatycznie (ok. 2 GB, tylko za pierwszym razem).")
 Pause-IfInteractive

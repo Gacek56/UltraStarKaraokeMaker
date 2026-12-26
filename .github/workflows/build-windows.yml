@@ -84,6 +84,7 @@ jobs:
       - name: Testes do rust-core
         run: |
           cargo test --manifest-path rust-core/Cargo.toml
+          npm run build
           cargo test --manifest-path src-tauri/Cargo.toml --release
 
       # tauri.conf.json roda `npm run build` (beforeBuildCommand) sozinho.

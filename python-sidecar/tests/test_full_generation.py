@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""
+One whole generation, from the job the app sends to the finished .txt (mod. PL).
+
+Only what needs the network, a GPU or ffmpeg is replaced; everything in between
+is the real code, including every message it logs. Version 0.1.1 went out with
+a translated message that crashed the generator, and no test ran this path.
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sf = pytest.importorskip("soundfile")
+pytest.importorskip("rich")
+pytest.importorskip("librosa")
+pytest.importorskip("swift_f0")
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import main as pipeline_main
+import pipeline.align as align
+import server
+from pipeline.align import WordTiming
+from pipeline.download import SourceAudio
+from pipeline.metadata import SongMetadata
+from pipeline.separate import Stems
+
+SR = 22050
+SECONDS = 70  # over 60 s: also reaches the "few words" warning
+LINES = ["Idziemy w góry", "nigdy z tobą", "śpiewamy razem"]
+
+
+def _tone(path: Path, freqs, pulse=False) -> Path:
+    ts = np.arange(SR * SECONDS) / SR
+    y = sum(np.sin(2 * np.pi * f * ts) for f in freqs) / len(freqs) * 0.5
+    if pulse:
+        y = y * np.exp(-6 * (ts % 0.5))  # 120 beats per minute
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(path), y, SR)
+    return path
+
+
+def _timings(source: str) -> list[WordTiming]:
+    out, now = [], 2.0
+    for line in LINES:
+        words = line.split()
+        for i, word in enumerate(words):
+            out.append(WordTiming(word=word, start=now, end=now + 0.6, score=0.9,
+                                  is_line_end=i == len(words) - 1, source=source))
+            now += 0.7
+        now += 1.0
+    return out
+
+
+@pytest.fixture
+def stages(monkeypatch, tmp_path):
+    wav = _tone(tmp_path / "src" / "audio.wav", [261.6, 329.6, 392.0], pulse=True)
+    voc = _tone(tmp_path / "src" / "vocals.wav", [220.0])
+    clip = tmp_path / "src" / "clip.mp4"
+    clip.write_bytes(b"video")
+
+    def put(name, fn):
+        assert hasattr(pipeline_main, name), name
+        monkeypatch.setattr(pipeline_main, name, fn)
+
+    def copy_audio(src, dst, *a, **k):
+        shutil.copy(src, dst)
+
+    def cover(**k):
+        k["out_cover_path"].write_bytes(b"jpg")
+        return SongMetadata(year=2020, genre="Test", cover_path=k["out_cover_path"], source="itunes")
+
+    def backing(_vocals, out_dir):
+        return voc
+
+    put("resolve_device", lambda d: "cpu")
+    put("get_source_audio", lambda *a, **k: SourceAudio(audio_wav=wav))
+    put("separate_vocals", lambda *a, **k: Stems(vocals=voc, instrumental=wav))
+    put("download_background_video", lambda *a, **k: (clip, "https://example.com/clip"))
+    put("_align_with_ctc", lambda stems, *a, **k: (_timings("ctc"), stems))
+    put("_verify_with_whisper", lambda *a, **k: _timings("anchor"))
+    put("_align_with_whisper", lambda stems, *a, **k: (_timings("anchor"), stems))
+    put("fetch_metadata", cover)
+    put("convert_audio", copy_audio)
+    put("isolate_backing_vocals", backing)
+    put("mix_backing_into_instrumental", lambda i, b, out: shutil.copy(i, out))
+    put("export_yarg", lambda yarg_dir, *a, **k: yarg_dir.mkdir())
+    put("ffmpeg_has_libass", lambda: True)
+    put("export_karaoke_video", lambda song, out, base, **k: out / f"{base} (Karaoke).mp4")
+    monkeypatch.setattr(align, "detect_missing_lyrics_gaps", lambda *a, **k: [("0:10", "0:20", "la la")])
+    monkeypatch.setattr(align, "detect_language_by_vote", lambda *a, **k: ("en", 0.99))
+    monkeypatch.setattr(align, "transcribe_lyrics", lambda *a, **k: list(LINES))
+    import pipeline.video_sync as video_sync
+    monkeypatch.setattr(video_sync, "estimate_video_offset", lambda *a, **k: 1.25)
+    return tmp_path
+
+
+FULL = dict(with_stems=True, backtrack=True, keep_harmonies=True, yarg_export=True, mp4_export=True,
+            romanize=True, clean_work=True, transpose=2, bg_video=True, verify_alignment=True)
+
+
+@pytest.mark.parametrize("ui_lang", ["pl", "en"])
+@pytest.mark.parametrize("options", [
+    {}, {"aligner": "whisper"}, {"bpm": 120.0}, {"lyrics": ""}, FULL,
+], ids=["default", "whisper", "manual-bpm", "no-lyrics", "all-options"])
+def test_job_reaches_the_finished_song(stages, options, ui_lang):
+    options = dict(options)
+    out = stages / "out"
+    lyrics = stages / "lyrics.txt"
+    lyrics.write_text(options.pop("lyrics", "\n".join(LINES)), encoding="utf-8")
+    server._run_one(dict(url="https://www.youtube.com/watch?v=x", lyrics_path=str(lyrics), title="Test",
+                         artist="Zespół", language="pl", out_dir=str(out), ui_lang=ui_lang,
+                         app_version="9.9.9", **options))
+
+    log = (out / "_process_output.log").read_text(encoding="utf-8")
+    status = json.loads((out / "_job_status.json").read_text(encoding="utf-8"))
+    assert status == {"status": "ok"}, log
+    assert "Traceback" not in log
+
+    charts = list(out.glob("*.txt"))
+    chart = next(p for p in charts if not p.name.startswith("_")).read_text(encoding="utf-8-sig")
+    assert "#CREATOR:USKMaker mod. PL v9.9.9" in chart
+    notes = [l for l in chart.splitlines() if l[:1] in (":", "F", "*")]
+    text = "".join(n.split(" ", 4)[4] for n in notes)
+    assert "tob" in text and len(notes) == 14  # "w" and "z" have no note of their own
+    if "romanize" not in options:
+        assert any(n.endswith(" w gó") for n in notes), notes  # "w" shares the next note
+        assert any(n.split(" ", 4)[4].strip() == "nig" for n in notes), notes
+
+    # the messages that used to be fixed in Portuguese, in the right language
+    key_msg = "Wykryta tonacja" if ui_lang == "pl" else "Musical key detected"
+    assert key_msg in log
+    for leftover in ("Etapa ", "Aviso", "letra", "Falha", "detectado", "não "):
+        assert leftover not in log, leftover
+
+
+def test_failed_job_reports_the_error(stages, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("no internet")
+    monkeypatch.setattr(pipeline_main, "get_source_audio", boom)
+    out = stages / "out"
+    lyrics = stages / "lyrics.txt"
+    lyrics.write_text("la", encoding="utf-8")
+    server._run_one(dict(url="x", lyrics_path=str(lyrics), title="T", artist="A", out_dir=str(out)))
+    status = json.loads((out / "_job_status.json").read_text(encoding="utf-8"))
+    assert status == {"status": "error", "message": "no internet"}

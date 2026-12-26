@@ -28,6 +28,7 @@ permissions:
 
 jobs:
   build:
+    needs: sidecar-tests  # no installer when a whole generation fails
     runs-on: windows-latest
 
     steps:
@@ -134,7 +135,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar o mínimo para os testes de lógica
-        run: pip install pytest numpy pyphen
+        run: pip install pytest numpy pyphen rich soundfile librosa num2words requests mutagen pillow Unidecode swift-f0==0.2.0
       - name: pytest
         working-directory: python-sidecar
         # Só os módulos de lógica pura: os demais importam a pilha de IA
@@ -147,4 +148,5 @@ jobs:
             tests/test_i18n_logic.py \
             tests/test_syllabify_logic.py \
             tests/test_syllabify_pl.py \
+            tests/test_full_generation.py \
             -v

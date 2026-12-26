@@ -1237,7 +1237,7 @@ def run_pipeline(
     debug_log(f"ETAPA 3 - concluída. bpm={grid.bpm} key={music_key}")
     console.print(t("main.bpm_ok", bpm=grid.bpm))
     if music_key:
-        console.print(t("main.music_key", key=music_key))
+        console.print(t("main.music_key", music_key=music_key))
     if not manual_bpm:
         console.print(t("main.bpm_auto_warn"))
 
@@ -1313,10 +1313,7 @@ def run_pipeline(
             ppm = len(word_timings) / (audio_duration / 60.0)
             if ppm < 15.0:
                 debug_log(f"Alerta de baixo PPM: {ppm:.1f} palavras/minuto em {audio_duration:.1f}s")
-                console.print(
-                    f"[yellow]Aviso: Densidade lírica incomumente baixa ({ppm:.1f} palavras/min). "
-                    "Verifique na tela de revisão se o alinhamento não colapsou.[/yellow]"
-                )
+                console.print(t("main.few_words", ppm=ppm))
 
         # Detecção em 2 estágios de possíveis trechos faltantes na letra oficial
         if has_lyrics:

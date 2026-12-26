@@ -198,3 +198,30 @@ def test_erro_de_download_sai_no_idioma_da_interface():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_every_call_passes_the_fields_of_its_message():
+    """mod. PL: a field named `key` clashes with t()'s own argument and crashes
+    the generation; a missing one shows the raw "{name}" to the user."""
+    import ast
+    import string
+
+    root = Path(__file__).resolve().parents[1]
+    fields = lambda s: {n.split(".")[0].split("[")[0] for _, n, _, _ in string.Formatter().parse(s) if n}
+    for name, langs in MESSAGES.items():
+        assert "key" not in fields(langs["pl"]) | fields(langs["en"]), name
+
+    checked = 0
+    for path in [root / "main.py", root / "server.py", *(root / "pipeline").glob("*.py")]:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("t", "_t") and node.args):
+                continue
+            for const in (c.value for c in ast.walk(node.args[0]) if isinstance(c, ast.Constant)):
+                if const not in MESSAGES:
+                    continue
+                given = {k.arg for k in node.keywords}
+                assert "key" not in given, (path.name, node.lineno, const)
+                if None not in given:
+                    assert fields(MESSAGES[const]["pl"]) <= given, (path.name, node.lineno, const)
+                checked += 1
+    assert checked > 100

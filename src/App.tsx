@@ -704,6 +704,10 @@ function App() {
 
   // Limpa só os campos da MÚSICA (mantém pasta de saída, idioma e checkboxes),
   // para digitar a próxima sem reabrir o app - usado ao enfileirar.
+  // read after a generation, when the values captured by the handler are old
+  const formEmptyRef = useRef(true);
+  formEmptyRef.current = ![youtubeUrl, filePath, lyricsText, title, artist].some((v) => v.trim());
+
   function clearSongFields() {
     setYoutubeUrl("");
     setFilePath("");
@@ -803,7 +807,7 @@ function App() {
     if (ok) setQueue([]);
   }
 
-  function loadInputIntoForm(rawInput: Record<string, unknown>, songArtist: string, songTitle: string) {
+  function fillForm(rawInput: Record<string, unknown>, songArtist: string, songTitle: string) {
     const i = rawInput as {
       youtubeUrl?: string | null; filePath?: string | null; lyricsText?: string;
       syncedLyrics?: string | null; language?: string; bpm?: number | null;
@@ -812,12 +816,6 @@ function App() {
     setSourceMode(i.youtubeUrl ? "youtube" : "file");
     setYoutubeUrl(i.youtubeUrl ?? "");
     setFilePath(i.filePath ?? "");
-    if (i.filePath) {
-      autofillFromTags(i.filePath);
-    } else {
-      setTrackDuration(null);
-      setTrackAlbum("");
-    }
     setLyricsText(i.lyricsText ?? "");
     setSyncedLyrics(i.syncedLyrics ?? null);
     setTitle(songTitle);
@@ -827,6 +825,17 @@ function App() {
     setTranspose(String(i.transpose ?? 0));
     setBgVideoUrl(i.bgVideoUrl ?? "");
     setSkipSeparation(i.skipSeparation ?? false);
+  }
+
+  function loadInputIntoForm(rawInput: Record<string, unknown>, songArtist: string, songTitle: string) {
+    const file = rawInput.filePath as string | null | undefined;
+    if (file) {
+      autofillFromTags(file);
+    } else {
+      setTrackDuration(null);
+      setTrackAlbum("");
+    }
+    fillForm(rawInput, songArtist, songTitle);
     clearLastRun();
     setLyricsSearchMsg({ kind: "ok", text: t("regenFormReady") });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -895,7 +904,9 @@ function App() {
     }
   }
 
-  async function processQueue(list: QueueItem[]) {
+  // Returns the ids that ended in an error or were cancelled.
+  async function processQueue(list: QueueItem[]): Promise<Set<number>> {
+    const notGenerated = new Set<number>();
     setIsRunning(true);
     setCancelling(false);
     // Músicas concluídas com sucesso nesta rodada (id + pasta) — usadas na
@@ -935,6 +946,7 @@ function App() {
         }
         if (err === CANCELLED_MSG) {
           patchItem(item.id, { status: "cancelled" });
+          notGenerated.add(item.id);
           setCancelled(true);
           setCurrentStep(0);
           cancelledInRun = true;
@@ -942,6 +954,7 @@ function App() {
         }
         const msg = typeof err === "string" ? err : t("unknownError");
         patchItem(item.id, { status: "error", error: msg });
+        notGenerated.add(item.id);
         setError(msg);
         failCount++;
         // segue para o próximo item (uma música ruim não trava o lote)
@@ -979,6 +992,19 @@ function App() {
         notifyDone(t("notifDoneQueue", { ok: okCount, fail: failCount }));
       }
     }
+    return notGenerated;
+  }
+
+  // mod. PL: the song typed in the form comes back to it when the generation
+  // fails or is cancelled, unless another one was started there meanwhile (it
+  // then stays in the queue). The error stays on screen, and so do the options.
+  function restoreForm(item: QueueItem, duration: number | null, album: string) {
+    if (!formEmptyRef.current) return;
+    fillForm(item.input, item.artist, item.title);
+    setTrackDuration(duration);
+    setTrackAlbum(album);
+    setLyricsSearchMsg({ kind: "ok", text: t("formBackAfterError") });
+    removeFromQueue(item.id);
   }
 
   // Músicas desta leva que JÁ TÊM pacote pronto na pasta de saída: gerar de
@@ -1071,7 +1097,10 @@ function App() {
       setQueue(full);
       clearSongFields();
     }
-    await processQueue(full);
+    const notGenerated = await processQueue(full);
+    if (current && notGenerated.has(current.id)) {
+      restoreForm(current, trackDuration, trackAlbum);
+    }
   }
 
   // "Gerar de novo": devolve a última música ao FORMULÁRIO (link/arquivo,

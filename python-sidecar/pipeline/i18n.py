@@ -839,8 +839,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "[green]Video sync (#VIDEOGAP): {gap:+.2f}s[/green]",
     },
     "main.music_key": {
-        "pl": "[cyan]Wykryta tonacja (#TAGS): {key}[/cyan]",
-        "en": "[cyan]Musical key detected (#TAGS): {key}[/cyan]",
+        "pl": "[cyan]Wykryta tonacja (#TAGS): {music_key}[/cyan]",
+        "en": "[cyan]Musical key detected (#TAGS): {music_key}[/cyan]",
     },
     "main.transcribe_start": {
         "pl": "[yellow]Nie podano tekstu: spisuję go z nagrania za pomocą Whispera...[/yellow]",
@@ -857,6 +857,10 @@ MESSAGES: dict[str, dict[str, str]] = {
     "main.missing_lyrics": {
         "pl": "W tekście może brakować fragmentu {start}-{end}: \"{text}\"",
         "en": "Possible missing lyrics at {start}-{end}: \"{text}\"",
+    },
+    "main.few_words": {
+        "pl": "[yellow]Mało słów jak na długość nagrania ({ppm:.1f} na minutę). Sprawdź w edytorze, czy tekst jest równo z muzyką.[/yellow]",
+        "en": "[yellow]Very few words for the length of the recording ({ppm:.1f} per minute). Check in the editor that the lyrics are in sync.[/yellow]",
     },
     "server.ready": {
         "pl": "[server] Moduł AI gotowy. Czekam na zadania...",

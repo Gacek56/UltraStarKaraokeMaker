@@ -12,6 +12,7 @@ export const SOURCE_COLORS: Record<string, string> = {
   lrc: "#c05a9e", // semi-medido: início de linha da letra sincronizada (LRCLIB)
   interpolated: "#d6802f", // ESTIMADO: interpolação entre vizinhas - revisar!
   ctc: "#3d6fd6", // medido: letra inteira alinhada de uma vez (ctc_align.py)
+  score: "#3d6fd6", // mod. PL: from a score (MusicXML), found in the recording
   confirmed: "#3fa34d", // conferida pelo usuário na revisão (tecla K): deixa de ser suspeita
   // "ctc_low" não tem cor própria: é o vermelho de LOW_CONFIDENCE_COLOR (ver
   // isLowConfidenceAnchor) - mesma falha, "medido mas suspeito".
@@ -75,6 +76,8 @@ function neighbor(notes: USNote[], i: number, step: 1 | -1, duet: boolean): USNo
 }
 
 export function isPitchOutlier(notes: USNote[], i: number, duet: boolean): boolean {
+  // mod. PL: a jump that is written in the score is not a mistake
+  if (notes[i]?.source === "score") return false;
   const n = notes[i];
   if (n.note_type === "F") return false; // freestyle não tem pitch significativo
   const prev = neighbor(notes, i, -1, duet);

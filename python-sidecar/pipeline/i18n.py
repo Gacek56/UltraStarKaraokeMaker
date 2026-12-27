@@ -1038,6 +1038,50 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "Não há na pasta uma gravação com voz (um arquivo [VOC] ou {mark}).",
         "en": "The folder has no recording with the voice (a [VOC] or {mark} file).",
     },
+    "score.mscz": {
+        "pt": "Este é um arquivo do MuseScore. Abra-o no MuseScore (gratuito) e escolha Arquivo > Exportar > MusicXML.",
+        "en": "This is a MuseScore file. Open it in MuseScore (free) and choose File > Export > MusicXML.",
+    },
+    "score.not_score": {
+        "pt": "Este arquivo não é uma partitura MusicXML: {file}",
+        "en": "This file is not a MusicXML score: {file}",
+    },
+    "score.timewise": {
+        "pt": "Partitura no formato raro \"score-timewise\". Abra-a no MuseScore e exporte como MusicXML.",
+        "en": "The score uses the rare \"score-timewise\" layout. Open it in MuseScore and export it as MusicXML.",
+    },
+    "score.empty": {
+        "pt": "Não há notas nesta partitura.",
+        "en": "There are no notes in this score.",
+    },
+    "score.no_file": {
+        "pt": "O arquivo da partitura não está mais na pasta da música. Carregue-o de novo.",
+        "en": "The score file is no longer in the song folder. Load it again.",
+    },
+    "score.not_found": {
+        "pt": "A melodia da partitura não foi encontrada nesta gravação.",
+        "en": "The melody of the score was not found in this recording.",
+    },
+    "main.score_backing": {
+        "pt": "Criando o som a partir da partitura ({tempo:.0f} semínimas por minuto)...",
+        "en": "Making the sound from the score ({tempo:.0f} quarter notes per minute)...",
+    },
+    "main.score_fit": {
+        "pt": "Procurando a melodia da partitura na gravação...",
+        "en": "Looking for the melody of the score in the recording...",
+    },
+    "main.score_ok": {
+        "pt": "Partitura encontrada: {n} partes, {pct}% dos versos com boa correspondência.",
+        "en": "Score found: {n} parts, {pct}% of the lines match well.",
+    },
+    "main.score_missing": {
+        "pt": "Em {start} alguém canta um verso cuja letra não foi dada. Complete-a na revisão.",
+        "en": "At {start} a verse is sung whose words were not given. Add them in the note editor.",
+    },
+    "main.score_poor": {
+        "pt": "[yellow]A partitura não combina com esta gravação. A música será feita só com a letra e a gravação.[/yellow]",
+        "en": "[yellow]The score does not match this recording. The song is made from the words and the recording alone.[/yellow]",
+    },
 }
 
 # Polish lives in its own file, so that updates of this one merge cleanly.

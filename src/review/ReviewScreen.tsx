@@ -109,7 +109,11 @@ import {
 import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
-import { VoiceCurveLegend, VoiceCurveTools } from "./VoiceCurveBar";
+import { VoiceCurveLegend, voiceTools } from "./VoiceCurveBar";
+import ToolBars, { type ToolItem } from "./ToolBars";
+import ScorePanel from "./ScorePanel";
+import { applyScore, scoreNoteAt, type ApplyOptions } from "./score";
+import { useScore } from "./useScore";
 import { useVoiceCurve } from "./useVoiceCurve";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
 import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetBreaks, fillDuetSingers, fixOverlaps } from "./duet";
@@ -155,6 +159,13 @@ interface Props {
     hasVideo: boolean;
   }) => void;
 }
+
+const BARS = ["file", "play", "mic", "voices", "edit", "time", "key", "check"] as const;
+const BAR_LABEL = {
+  file: "barFile", play: "barPlay", mic: "barMic", voices: "barVoices", edit: "barEdit", time: "barTime", key: "barKey", check: "barCheck",
+} as const;
+/** Without these nobody could save the work or leave the editor. */
+const FIXED_TOOLS = ["close", "save"];
 
 export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const { t, lang } = useI18n();
@@ -703,6 +714,24 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
   const curve = useVoiceCurve(outDir, song, lang, t("unknownError"));
   const { paint: paintCurve, lookRef: curveLookRef } = curve;
+  const score = useScore(outDir, songRef, !!song, curve.look, lang, t("unknownError"));
+  const { paint: paintScore } = score;
+  const hasScoreRef = useRef(false);
+  hasScoreRef.current = !!score.score;
+  // the voices of the score stay on the screen, also above and below the notes
+  const scoreRangeRef = useRef<[number, number] | null>(null);
+  scoreRangeRef.current = useMemo(() => {
+    const pitches = (score.score?.lines ?? []).flatMap((l) =>
+      Object.entries(l.voices).filter(([id]) => !score.hidden[id]).flatMap(([, row]) => row.map((n) => n[2])));
+    return pitches.length ? [Math.min(...pitches), Math.max(...pitches)] : null;
+  }, [score.score, score.hidden]);
+  const [scoreOpen, setScoreOpen] = useState(false);
+  // the melody of the score instead of the notes, for "MIDI melody"
+  const [scoreListen, setScoreListen] = useState(false);
+  const scoreListenRef = useRef<{ at: (t: number) => (number | null)[] } | null>(null);
+  scoreListenRef.current = scoreListen && score.score ? {
+    at: (time) => [score.singing.first, score.singing.second].map((v) => (v ? scoreNoteAt(score.score!, v, time)?.[2] ?? null : null)),
+  } : null;
 
   // ------------------------------------------------------------- desenho
   const draw = useCallback(() => {
@@ -772,7 +801,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
 
     // --- faixa de notas: escala de pitch ---
-    const { laneTop, laneH, pMin, pMax, semitoneH, yOfPitch } = computePitchScale(s.notes, h);
+    const { laneTop, laneH, pMin, pMax, semitoneH, yOfPitch } = computePitchScale(s.notes, h, scoreRangeRef.current);
 
     // ------------------------------------------------ piano roll
     const piano = pianoRollRef.current;
@@ -949,7 +978,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     ctx.setLineDash([]);
 
     // --- voice curve, under the notes (mod. PL) ---
-    const onGlow = paintCurve(ctx, { start, pxPerSec, width: w, height: h, laneTop, semitoneH, yOfPitch });
+    const place = { start, pxPerSec, width: w, height: h, laneTop, semitoneH, yOfPitch };
+    const measured = paintCurve(ctx, place, hasScoreRef.current);
+    const onGlow = paintScore(ctx, place) || measured;
 
     // --- notas ---
     ctx.font = "11px system-ui";
@@ -1196,7 +1227,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   useEffect(() => setAnchors({}), [lineShape]);
   useEffect(() => draw(), [anchors, draw]);
   // another colour, filter or voice: the picture changes without playback
-  useEffect(() => draw(), [curve.show, curve.look, curve.hidden, curve.median, curve.present, draw]);
+  useEffect(() => draw(), [curve.show, curve.look, curve.hidden, curve.median, curve.present, score.score, score.hidden, draw]);
   suspectLinesRef.current = suspect.lines;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
@@ -1488,10 +1519,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         }
         const s = songRef.current;
         // Melodia MIDI (Synth): se ativado e tocando, toca a nota da melodia em tempo real
-        if (synthEnabledRef.current && !audio.paused && s && s.notes.length > 0) {
+        const fromScore = scoreListenRef.current;
+        if ((synthEnabledRef.current || fromScore) && !audio.paused && s && s.notes.length > 0) {
           const t = audio.currentTime;
-          const current: (USNote | null)[] = [null, null];
-          for (let i = 0; i < s.notes.length; i++) {
+          let current: (Pick<USNote, "pitch" | "note_type"> | null)[] = [null, null];
+          if (fromScore) {
+            current = fromScore.at(t).map((pitch) => (pitch === null ? null : { pitch, note_type: ":" }));
+          } else for (let i = 0; i < s.notes.length; i++) {
             const n = s.notes[i];
             const t0 = beatToSec(s, n.start_beat);
             if (t0 > t) break;
@@ -1932,7 +1966,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const canvas = canvasRef.current;
     const s = songRef.current;
     if (!canvas || !s || s.notes.length === 0) return null;
-    const { semitoneH, yOfPitch } = computePitchScale(s.notes, canvas.clientHeight);
+    const { semitoneH, yOfPitch } = computePitchScale(s.notes, canvas.clientHeight, scoreRangeRef.current);
     const { start, pxPerSec } = viewRef.current;
 
     // percorre de trás pra frente: nota desenhada por cima ganha o clique
@@ -1958,7 +1992,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const canvas = canvasRef.current;
     const s = songRef.current;
     if (!canvas || !s || s.notes.length === 0) return [];
-    const { semitoneH, yOfPitch } = computePitchScale(s.notes, canvas.clientHeight);
+    const { semitoneH, yOfPitch } = computePitchScale(s.notes, canvas.clientHeight, scoreRangeRef.current);
     const { start, pxPerSec } = viewRef.current;
     const rx0 = Math.min(x0, x1);
     const rx1 = Math.max(x0, x1);
@@ -1990,7 +2024,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       const rect = piano.getBoundingClientRect();
       const my = e.clientY - rect.top;
 
-      const { laneTop, pMin, pMax, semitoneH } = computePitchScale(s.notes, piano.clientHeight);
+      const { laneTop, pMin, pMax, semitoneH } = computePitchScale(s.notes, piano.clientHeight, scoreRangeRef.current);
       const pitch = Math.round(pMax - (my - laneTop - semitoneH / 2) / semitoneH);
 
       if (pitch >= pMin && pitch <= pMax) {
@@ -3071,126 +3105,117 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     draw();
   }
 
-  return (
-    <div className="review-screen">
-      {backups && (
-        <BackupDialog
-          backups={backups}
-          busy={restoring}
-          onRestore={(b) => void handleRestore(b)}
-          onClose={() => setBackups(null)}
-        />
-      )}
-      <div className="review-header">
-        <h2>
-          {t("revTitle")}: {song.artist} — {song.title}
-          {dirty ? " *" : ""}
-        </h2>
-        <div className="review-header-actions">
-          <button className="secondary" onClick={handleClose}>
-            {t("revClose")}
-          </button>
-          {onSendToForm && (
-            <button
-              className="secondary"
-              title={t("revToFormHint")}
-              onClick={handleSendToForm}
-            >
-              {t("revToForm")}
-            </button>
-          )}
+  // Every tool by name: the user can move and hide them (ToolBars.tsx).
+  const tools: ToolItem[] = [
+    {
+      id: "close", bar: "file", label: t("revClose"),
+      node: (<button className="secondary" onClick={handleClose}>
+          {t("revClose")}
+        </button>),
+    },
+    {
+      id: "toForm", bar: "file", label: t("revToForm"),
+      node: onSendToForm && (
           <button
             className="secondary"
-            title={timingRows.length > 0 ? t("ltButtonHint") : t("ltNoLrc")}
-            onClick={() => setShowTiming(true)}
-            disabled={timingRows.length === 0}
+            title={t("revToFormHint")}
+            onClick={handleSendToForm}
           >
-            {t("ltButton")}
-            {timingSuspectCount > 0 ? ` (${timingSuspectCount})` : ""}
+    {t("revToForm")}
           </button>
-          <button className="submit-button compact" onClick={handleSave} disabled={saving || !dirty}>
-            {saving ? t("revSaving") : t("revSave")}
-          </button>
-          <label className="checkbox-line backup-check" title={t("bakCheckboxHint")}>
-            <input
-              type="checkbox"
-              checked={backupOn}
-              onChange={(e) => {
-                setBackupOn(e.target.checked);
-                storeBackupPref(e.target.checked);
-              }}
-            />
-            {t("bakCheckbox")}
-          </label>
-          <button
-            className="secondary"
-            title={t("bakButtonHint")}
-            onClick={() => void openBackups()}
-            disabled={saving || restoring}
-          >
-            {t("bakButton")}
-          </button>
-          <button
-            className="secondary"
-            title={t("exportMidiHint")}
-            onClick={handleExportMidi}
-            disabled={saving}
-          >
-            {t("exportMidiButton")}
-          </button>
-          <button
-            className="secondary"
-            title={t("exportUsdbHint")}
-            onClick={handleExportUsdb}
-            disabled={saving}
-          >
-            {t("exportUsdbButton")}
-          </button>
-          <button
-            className="secondary"
-            title={t("regenVideoHint")}
-            onClick={handleRegenerateVideo}
-            disabled={saving || regenerating}
-          >
-            {regenerating ? t("regenVideoRunning") : t("regenVideoButton")}
-          </button>
-        </div>
-      </div>
-
-      {statusMsg && (
-        <div className="result-box slim review-status" role="status">
-          {statusMsg}
-          {statusMsg === folderMsg && (
-            <>
-              {" "}
-              <button
-                className="mini-button"
-                onClick={() => void invoke("open_folder", { path: outDir, lang }).catch((e) => setActionError(String(e)))}
-              >
-                {t("resultOpenFolder")}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {actionError && (
-        <div className="error-box review-status" role="alert">
-          <strong>{t("errorPrefix")}</strong> {actionError}
-          <p>{t("revActionFailedKept")}</p>
-          <button className="secondary" onClick={() => setActionError(null)}>
-            {t("revClose")}
-          </button>
-        </div>
-      )}
-
-      <div className="review-toolbar">
-        <button onClick={togglePlay} title="Space">
+        ),
+    },
+    {
+      id: "timing", bar: "file", label: t("ltButton"),
+      node: (<button
+          className="secondary"
+          title={timingRows.length > 0 ? t("ltButtonHint") : t("ltNoLrc")}
+          onClick={() => setShowTiming(true)}
+          disabled={timingRows.length === 0}
+        >
+          {t("ltButton")}
+          {timingSuspectCount > 0 ? ` (${timingSuspectCount})` : ""}
+        </button>),
+    },
+    {
+      id: "save", bar: "file", label: t("revSave"),
+      node: (<button className="submit-button compact" onClick={handleSave} disabled={saving || !dirty}>
+          {saving ? t("revSaving") : t("revSave")}
+        </button>),
+    },
+    {
+      id: "backup", bar: "file", label: t("bakCheckbox"),
+      node: (<label className="checkbox-line backup-check" title={t("bakCheckboxHint")}>
+          <input
+            type="checkbox"
+            checked={backupOn}
+            onChange={(e) => {
+              setBackupOn(e.target.checked);
+              storeBackupPref(e.target.checked);
+    }}
+          />
+          {t("bakCheckbox")}
+        </label>),
+    },
+    {
+      id: "restore", bar: "file", label: t("bakButton"),
+      node: (<button
+          className="secondary"
+          title={t("bakButtonHint")}
+          onClick={() => void openBackups()}
+          disabled={saving || restoring}
+        >
+          {t("bakButton")}
+        </button>),
+    },
+    {
+      id: "exportMidi", bar: "file", label: t("exportMidiButton"),
+      node: (<button
+          className="secondary"
+          title={t("exportMidiHint")}
+          onClick={handleExportMidi}
+          disabled={saving}
+        >
+          {t("exportMidiButton")}
+        </button>),
+    },
+    {
+      id: "exportUsdb", bar: "file", label: t("exportUsdbButton"),
+      node: (<button
+          className="secondary"
+          title={t("exportUsdbHint")}
+          onClick={handleExportUsdb}
+          disabled={saving}
+        >
+          {t("exportUsdbButton")}
+        </button>),
+    },
+    {
+      id: "video", bar: "file", label: t("regenVideoButton"),
+      node: (<button
+          className="secondary"
+          title={t("regenVideoHint")}
+          onClick={handleRegenerateVideo}
+          disabled={saving || regenerating}
+        >
+          {regenerating ? t("regenVideoRunning") : t("regenVideoButton")}
+        </button>),
+    },
+    {
+      id: "play", bar: "play", label: t("revPlay"),
+      node: (<button onClick={togglePlay} title="Space">
           {playing ? t("revPause") : t("revPlay")}
-        </button>
-        <button onClick={() => seekTo(0)} title={t("revToStart")}>
+        </button>),
+    },
+    {
+      id: "start", bar: "play", label: t("revToStart"),
+      node: (<button onClick={() => seekTo(0)} title={t("revToStart")}>
           ⏮
-        </button>
-        {vocalsPath && audioPath && (
+        </button>),
+    },
+    {
+      id: "listen", bar: "play", label: t("revListenTitle"),
+      node: vocalsPath && audioPath && (
           <select
             value={audioChoice}
             onChange={(e) => setAudioChoice(e.target.value as "mix" | "vocals")}
@@ -3199,25 +3224,24 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             <option value="mix">{t("revListenMix")}</option>
             <option value="vocals">{t(vocalsIsOriginal ? "revListenOriginal" : "revListenVocals")}</option>
           </select>
-        )}
-        <label className="checkbox-line" title={t("revDuetHint")}>
-          <input
-            type="checkbox"
-            checked={!!song.duet}
-            onChange={(e) => {
-              const on = e.target.checked;
-              mutate((d) => void (d.duet = on));
-            }}
-          />
-          {t("revDuet")}
-        </label>
-        {song.duet && (
-          <div className="singer-filter" role="group" aria-label={t("revSingerFilter")}>
-            <button className={visibleSinger === 1 ? "active" : ""} aria-pressed={visibleSinger === 1} onClick={() => chooseVisibleSinger(1)}>P1</button>
-            <button className={visibleSinger === 2 ? "active" : ""} aria-pressed={visibleSinger === 2} onClick={() => chooseVisibleSinger(2)}>P2</button>
-            <button className={visibleSinger === 0 ? "active" : ""} aria-pressed={visibleSinger === 0} onClick={() => chooseVisibleSinger(0)}>{t("revSingerAll")}</button>
-          </div>
-        )}
+        ),
+    },
+    {
+      id: "click", bar: "play", label: t("clickLabel"),
+      node: (<VolumeControl
+          label={t("clickLabel")}
+          icon="🥁"
+          title={t("clickHint")}
+          muteTitle={t("volumeMuteHint")}
+          value={clickVolume}
+          onChange={setClickVolume}
+          onToggle={toggleClick}
+          accent="#f0b573"
+        />),
+    },
+    {
+      id: "mic", bar: "mic", label: t("micToggleLabel"),
+      node: (<>
         {micSupported && (
           <button
             className={micEnabled ? "mic-on" : undefined}
@@ -3226,7 +3250,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             title={t("micToggleHint")}
             aria-pressed={micEnabled}
           >
-            {t("micToggleLabel")}
+    {t("micToggleLabel")}
           </button>
         )}
         {micEnabled && (
@@ -3261,14 +3285,23 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             </button>
           </>
         )}
-        <button
+        {micError && <span className="field-hint">{micError}</span>}
+        </>),
+    },
+    {
+      id: "synth", bar: "mic", label: t("synthToggleLabel"),
+      node: (<button
           className={synthEnabled ? "synth-on" : undefined}
           onClick={toggleSynth}
           title={t("synthToggleHint")}
           aria-pressed={synthEnabled}
         >
           {t("synthToggleLabel")}
-        </button>
+        </button>),
+    },
+    {
+      id: "midi", bar: "mic", label: t("midiToggleLabel"),
+      node: (<>
         {midiAvailable && (
           <button
             className={midiEnabled ? "midi-on" : undefined}
@@ -3276,11 +3309,24 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             title={t("midiToggleHint")}
             aria-pressed={midiEnabled}
           >
-            {t("midiToggleLabel")}
+    {t("midiToggleLabel")}
           </button>
         )}
-        <VoiceCurveTools curve={curve} />
-        <VolumeControl
+        {(midiEnabled || heldLabel) && (
+          <span className="field-hint" title={midiDevices.join("\n")}>
+    {heldLabel
+              ? t("midiHeld", { note: heldLabel })
+              : midiDevices.length > 0
+                ? t("midiConnected", { n: midiDevices.length })
+                : t("midiNoDevice")}
+          </span>
+        )}
+        {midiError && <span className="field-hint">{midiError}</span>}
+        </>),
+    },
+    {
+      id: "keys", bar: "mic", label: t("keysVolumeLabel"),
+      node: (<VolumeControl
           label={t("keysVolumeLabel")}
           icon="🔊"
           title={t("keysVolumeHint")}
@@ -3288,38 +3334,70 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           value={keysVolume}
           onChange={setKeysVolume}
           accent="#3ddc84"
-        />
-            <button
-              className={recording ? "rec-on" : undefined}
-              onClick={toggleRecording}
-              title={t("midiRecordHint")}
-              aria-pressed={recording}
-            >
-              {recording ? t("midiRecordOn") : t("midiRecordLabel")}
-            </button>
-        {(midiEnabled || heldLabel) && (
-          <span className="field-hint" title={midiDevices.join("\n")}>
-            {heldLabel
-              ? t("midiHeld", { note: heldLabel })
-              : midiDevices.length > 0
-                ? t("midiConnected", { n: midiDevices.length })
-                : t("midiNoDevice")}
-          </span>
+        />),
+    },
+    {
+      id: "record", bar: "mic", label: t("midiRecordLabel"),
+      node: (<button
+          className={recording ? "rec-on" : undefined}
+          onClick={toggleRecording}
+          title={t("midiRecordHint")}
+          aria-pressed={recording}
+        >
+          {recording ? t("midiRecordOn") : t("midiRecordLabel")}
+        </button>),
+    },
+    ...voiceTools({ curve, score, scoreOpen, onOpenScore: () => setScoreOpen((v) => !v), scoreListen, onListen: () => setScoreListen((v) => !v), t }),
+    {
+      id: "duet", bar: "edit", label: t("revDuet"),
+      node: (<>
+        <label className="checkbox-line" title={t("revDuetHint")}>
+          <input
+            type="checkbox"
+            checked={!!song.duet}
+            onChange={(e) => {
+              const on = e.target.checked;
+              mutate((d) => void (d.duet = on));
+    }}
+          />
+          {t("revDuet")}
+        </label>
+        {song.duet && (
+          <div className="singer-filter" role="group" aria-label={t("revSingerFilter")}>
+            <button className={visibleSinger === 1 ? "active" : ""} aria-pressed={visibleSinger === 1} onClick={() => chooseVisibleSinger(1)}>P1</button>
+            <button className={visibleSinger === 2 ? "active" : ""} aria-pressed={visibleSinger === 2} onClick={() => chooseVisibleSinger(2)}>P2</button>
+            <button className={visibleSinger === 0 ? "active" : ""} aria-pressed={visibleSinger === 0} onClick={() => chooseVisibleSinger(0)}>{t("revSingerAll")}</button>
+          </div>
         )}
-        <VolumeControl
-          label={t("clickLabel")}
-          icon="🥁"
-          title={t("clickHint")}
-          muteTitle={t("volumeMuteHint")}
-          value={clickVolume}
-          onChange={setClickVolume}
-          onToggle={toggleClick}
-          accent="#f0b573"
-        />
-        {micError && <span className="field-hint">{micError}</span>}
-        {midiError && <span className="field-hint">{midiError}</span>}
-        <span className="toolbar-sep" />
-        <label className="inline-label">
+        </>),
+    },
+    {
+      id: "addNote", bar: "edit", label: t("revAddNote"),
+      node: (<button onClick={addNote} title={t("revAddNoteTitle")}>
+          {t("revAddNote")}
+        </button>),
+    },
+    {
+      id: "slice", bar: "edit", label: t("sliceLabel"),
+      node: (<button className={sliceMode ? "slice-on" : undefined} onClick={toggleSliceMode} title={t("sliceHint")}>
+          {t("sliceLabel")}
+        </button>),
+    },
+    {
+      id: "undo", bar: "edit", label: t("revUndo"),
+      node: (<button onClick={undo} title="Ctrl+Z">
+          {t("revUndo")}
+        </button>),
+    },
+    {
+      id: "redo", bar: "edit", label: t("revRedo"),
+      node: (<button onClick={redo} title="Ctrl+Y">
+          {t("revRedo")}
+        </button>),
+    },
+    {
+      id: "gap", bar: "time", label: t("revGap"),
+      node: (<label className="inline-label">
           {t("revGap")}
           <input
             type="number"
@@ -3328,9 +3406,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             onChange={(e) => {
               const v = parseInt(e.target.value, 10);
               if (!isNaN(v)) mutate((d) => void (d.gap_ms = v));
-            }}
+    }}
           />
-        </label>
+        </label>),
+    },
+    {
+      id: "gapSteps", bar: "time", label: t("revGapStepTitle"),
+      node: (<>
         {[-100, -10, +10, +100].map((step) => (
           <button
             key={step}
@@ -3338,52 +3420,20 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             title={t("revGapStepTitle")}
             onClick={() => mutate((d) => void (d.gap_ms += step))}
           >
-            {step > 0 ? `+${step}` : step}
+    {step > 0 ? `+${step}` : step}
           </button>
         ))}
-        <span className="toolbar-sep" />
-        <button onClick={addNote} title={t("revAddNoteTitle")}>
-          {t("revAddNote")}
-        </button>
-        <button className={sliceMode ? "slice-on" : undefined} onClick={toggleSliceMode} title={t("sliceHint")}>
-          {t("sliceLabel")}
-        </button>
-        <button onClick={undo} title="Ctrl+Z">
-          {t("revUndo")}
-        </button>
-        <button onClick={redo} title="Ctrl+Y">
-          {t("revRedo")}
-        </button>
-        <span className="toolbar-sep" />
-        <label className="inline-label" title={t("revKeyHint")}>
-          {t("revKeyLabel")}
-          <select
-            value={activeMusicalKey}
-            onChange={(e) => handleChangeMusicalKey(e.target.value)}
-          >
-            {ALL_MUSICAL_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          onClick={() => handleSnapToKey(activeMusicalKey)}
-          title={t("revSnapKeyTitle")}
-        >
-          {t("revSnapKey")}
-        </button>
-        <button
-          onClick={() => void handleRepitch()}
-          disabled={repitching || saving}
-          title={t("revRepitchHint")}
-        >
-          {repitching ? t("revRepitchRunning") : t("revRepitchButton")}
-        </button>
-        <button onClick={anchorSelectedLine} disabled={selected === null} title={t("revAnchorTitle")}>
+        </>),
+    },
+    {
+      id: "anchor", bar: "time", label: t("revAnchor"),
+      node: (<button onClick={anchorSelectedLine} disabled={selected === null} title={t("revAnchorTitle")}>
           {t("revAnchor")}
-        </button>
+        </button>),
+    },
+    {
+      id: "realign", bar: "time", label: t("barRealign"),
+      node: (<>
         <button
           onClick={() => void handleRealign()}
           disabled={Object.keys(anchors).length === 0 || realigning || saving}
@@ -3393,49 +3443,166 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         </button>
         {Object.keys(anchors).length > 0 && !realigning && (
           <button onClick={() => setAnchors({})} title={t("revClearAnchorsTitle")}>
-            {t("revClearAnchors")}
+    {t("revClearAnchors")}
           </button>
         )}
+        </>),
+    },
+    {
+      id: "key", bar: "key", label: t("revKeyLabel"),
+      node: (<label className="inline-label" title={t("revKeyHint")}>
+          {t("revKeyLabel")}
+          <select
+            value={activeMusicalKey}
+            onChange={(e) => handleChangeMusicalKey(e.target.value)}
+          >
+    {ALL_MUSICAL_KEYS.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+        </label>),
+    },
+    {
+      id: "snap", bar: "key", label: t("revSnapKey"),
+      node: (<button
+          onClick={() => handleSnapToKey(activeMusicalKey)}
+          title={t("revSnapKeyTitle")}
+        >
+          {t("revSnapKey")}
+        </button>),
+    },
+    {
+      id: "repitch", bar: "key", label: t("revRepitchButton"),
+      node: (<>
+        <button
+          onClick={() => void handleRepitch()}
+          disabled={repitching || saving}
+          title={t("revRepitchHint")}
+        >
+          {repitching ? t("revRepitchRunning") : t("revRepitchButton")}
+        </button>
         {vocalScore && (
           <span className="dur-badge ok" title={t("revRepitchHint")}>
-            {t("revVocalScoreBadge", { simple: vocalScore.simple, acc: vocalScore.accurate })}
+    {t("revVocalScoreBadge", { simple: vocalScore.simple, acc: vocalScore.accurate })}
           </span>
         )}
-        {hasSourceInfo && flaggedCount > 0 && (
-          <>
-            <span className="toolbar-sep" />
-            <button className="jump-interpolated" onClick={jumpToNextFlagged} title={t("revNextFlaggedTitle")}>
-              {t("revNextFlagged", { n: flaggedCount })}
-            </button>
-          </>
+        </>),
+    },
+    {
+      id: "flagged", bar: "check", label: t("barFlagged"),
+      node: hasSourceInfo && flaggedCount > 0 && (
+        <button className="jump-interpolated" onClick={jumpToNextFlagged} title={t("revNextFlaggedTitle")}>
+          {t("revNextFlagged", { n: flaggedCount })}
+        </button>
+        ),
+    },
+    {
+      id: "suspect", bar: "check", label: t("revNextSuspectLine"),
+      node: hasSourceInfo && (
+        <>
+        <span className={suspect.lines.length > 0 ? "field-hint warn" : "field-hint"}>
+                      {suspect.lines.length > 0
+                        ? t("revSuspectLines", { n: suspect.lines.length, m: suspect.total })
+                        : t("revSuspectLinesNone")}
+                    </span>
+                    <button
+                      className="jump-interpolated"
+                      onClick={jumpToNextSuspectLine}
+                      disabled={suspect.lines.length === 0}
+                      title={t("revNextSuspectLineTitle")}
+                    >
+                      {t("revNextSuspectLine")}
+                    </button>
+        </>
+        ),
+    },
+    {
+      id: "confirm", bar: "check", label: t("revConfirmLine"),
+      node: hasSourceInfo && (
+        <button
+                      className="jump-interpolated"
+                      onClick={confirmSelectedLine}
+                      disabled={selected === null}
+                      title={t("revConfirmLineTitle")}
+                    >
+                      {t("revConfirmLine")}
+                    </button>
+        ),
+    },
+  ];
+
+  /** Puts the chosen lines of the score into the song; returns what happened. */
+  function applyFromScore(o: ApplyOptions): string {
+    const s = score.score;
+    if (!s) return "";
+    let r = { notes: 0, skipped: 0 };
+    mutate((d) => {
+      r = applyScore(d, s, o);
+    });
+    setSelected(null);
+    return [t("scoreApplied", { n: r.notes }), r.skipped > 0 && t("scoreSkipped", { n: r.skipped })].filter(Boolean).join(" ");
+  }
+  function jumpToTime(time: number) {
+    viewRef.current.start = Math.max(0, time - 1);
+    seekTo(time);
+    draw();
+  }
+
+  return (
+    <div className="review-screen">
+      {backups && (
+        <BackupDialog
+          backups={backups}
+          busy={restoring}
+          onRestore={(b) => void handleRestore(b)}
+          onClose={() => setBackups(null)}
+        />
+      )}
+      <ToolBars
+        title={(
+          <h2>
+            {t("revTitle")}: {song.artist} — {song.title}
+            {dirty ? " *" : ""}
+          </h2>
         )}
-        {hasSourceInfo && (
-          <>
-            <span className="toolbar-sep" />
-            <span className={suspect.lines.length > 0 ? "field-hint warn" : "field-hint"}>
-              {suspect.lines.length > 0
-                ? t("revSuspectLines", { n: suspect.lines.length, m: suspect.total })
-                : t("revSuspectLinesNone")}
-            </span>
-            <button
-              className="jump-interpolated"
-              onClick={jumpToNextSuspectLine}
-              disabled={suspect.lines.length === 0}
-              title={t("revNextSuspectLineTitle")}
-            >
-              {t("revNextSuspectLine")}
-            </button>
-            <button
-              className="jump-interpolated"
-              onClick={confirmSelectedLine}
-              disabled={selected === null}
-              title={t("revConfirmLineTitle")}
-            >
-              {t("revConfirmLine")}
-            </button>
-          </>
-        )}
-      </div>
+        bars={BARS.map((id) => ({ id, label: t(BAR_LABEL[id]) }))} items={tools} fixed={FIXED_TOOLS}
+      />
+
+      {statusMsg && (
+        <div className="result-box slim review-status" role="status">
+          {statusMsg}
+          {statusMsg === folderMsg && (
+            <>
+              {" "}
+              <button
+                className="mini-button"
+                onClick={() => void invoke("open_folder", { path: outDir, lang }).catch((e) => setActionError(String(e)))}
+              >
+                {t("resultOpenFolder")}
+              </button>
+            </>
+          )}
+          <button className="mini-button review-status-close" onClick={() => setStatusMsg(null)}>{t("aboutClose")}</button>
+        </div>
+      )}
+      {actionError && (
+        <div className="error-box review-status" role="alert">
+          <strong>{t("errorPrefix")}</strong> {actionError}
+          <p>{t("revActionFailedKept")}</p>
+          <button className="secondary" onClick={() => setActionError(null)}>
+            {t("revClose")}
+          </button>
+        </div>
+      )}
+
+      {scoreOpen && (
+        <ScorePanel
+          state={score} song={song} playhead={() => audioRef.current?.currentTime ?? 0}
+          onJump={jumpToTime} onApply={applyFromScore} onClose={() => setScoreOpen(false)}
+        />
+      )}
 
       <canvas
         ref={minimapRef}
@@ -3496,7 +3663,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       )}
 
       <div className="legend-row">
-      <VoiceCurveLegend curve={curve} />
+      <VoiceCurveLegend curve={curve} score={score} />
       <ShortcutLegend
         summary={t("shortcutsTitle")}
         groups={[

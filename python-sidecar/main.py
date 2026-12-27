@@ -55,14 +55,14 @@ from pipeline.align import (
 from pipeline.audio_files import (
     HARMONIES, INSTRUMENTAL, ORG, ORIGINAL, VOCALS, is_same_recording, new_org_path, org_files, tag_args,
 )
-from pipeline.beatgrid import detect_bpm, detect_musical_key
+from pipeline.beatgrid import detect_bpm, detect_musical_key, fold_bpm_to_octave
 from pipeline.build_song import build_song
 from pipeline.download import download_background_video, get_source_audio
 from pipeline.filenames import sanitize_filename
 from pipeline.i18n import SUPPORTED_LANGS, set_ui_lang, t
 from pipeline.metadata import fetch_metadata
 from pipeline.proc_utils import YT_COOKIE_BROWSERS, ensure_ffmpeg_on_path, ffmpeg_exe, run_subprocess
-from pipeline.separate import isolate_backing_vocals, isolate_lead_vocal, separate_vocals, vocals_only_stems
+from pipeline.separate import Stems, isolate_backing_vocals, isolate_lead_vocal, separate_vocals, vocals_only_stems
 from pipeline.video_export import export_karaoke_video, ffmpeg_has_libass
 
 # Quando o stdout/stderr do Python não está conectado a um terminal real (é
@@ -1121,6 +1121,10 @@ def run_pipeline(
     verify_alignment: bool | None = None,
     skip_separation: bool = False,
     origin_url: str | None = None,
+    score_path: str | None = None,
+    score_voice: str | None = None,
+    score_voice2: str | None = None,
+    score_tempo: float | None = None,
 ):
     global _debug_log_path
 
@@ -1132,6 +1136,34 @@ def run_pipeline(
     _debug_log_path.write_text("", encoding="utf-8")
 
     debug_log(f"Pipeline iniciada. PID={__import__('os').getpid()}")
+    # mod. PL: a song from a score; without a recording its sound is made here
+    score = score_blocks = score_found = score_result = None
+    score_only = False
+    if score_path:
+        from pipeline import score_generate as SG
+        from pipeline.musicxml import read_score
+        score = read_score(Path(score_path))
+        ids = [v.id for v in score.voices]
+        if score_voice not in ids:
+            score_voice = next((v.id for v in score.voices if v.role == "main"), ids[0])
+        if score_voice2 not in ids or score_voice2 == score_voice:
+            score_voice2 = None
+        score_blocks = SG.blocks_of(Path(lyrics_path).read_text(encoding="utf-8"))
+        duet = bool(score_voice2)
+        transcribe = False
+        synced_lyrics_path = None
+        score_only = not url and not file
+        if score_only:
+            score_tempo = score_tempo or score.tempo or SG.DEFAULT_TEMPO
+            backtrack = keep_harmonies = with_stems = skip_separation = False
+            transpose = 0
+            ensure_ffmpeg_on_path()
+            console.print(t("main.score_backing", tempo=score_tempo))
+            score_found = SG.times_from_tempo(score, score_blocks, score_tempo, score_voice)
+            melody = work_path / "score" / "melody.wav"
+            file = str(work_path / "score" / "backing.wav")
+            SG.backing(score, score_found, score_tempo, score_voice, Path(file), melody)
+            manual_bpm = manual_bpm or fold_bpm_to_octave(score_tempo)
     debug_log(f"Python: {sys.executable}")
     debug_log(
         f"Args: url={url!r} file={file!r} title={title!r} artist={artist!r} "
@@ -1228,7 +1260,9 @@ def run_pipeline(
             debug_log(f"Falha ao estimar #VIDEOGAP: {e}")
 
     console.rule(t("main.step2"))
-    if skip_separation:
+    if score_only:
+        stems = Stems(vocals=melody, instrumental=source.audio_wav)
+    elif skip_separation:
         # I4, opt-in: a entrada já é voz isolada (a cappella, stem exportado de
         # DAW). Demucs aqui só gastaria tempo e sujaria a voz. Nunca padrão.
         debug_log("ETAPA 2 - separação PULADA (entrada já é voz isolada)")
@@ -1265,7 +1299,7 @@ def run_pipeline(
     has_lyrics = bool(lyrics_file and lyrics_file.exists() and lyrics_file.read_text(encoding="utf-8").strip())
 
     lang_warning = None
-    if transcribe or not has_lyrics:
+    if score is None and (transcribe or not has_lyrics):
         console.print(t("main.transcribe_start"))
         debug_log("Auto-transcrição ativada: transcrevendo vocais...")
         from pipeline.align import detect_language_by_vote, transcribe_lyrics
@@ -1301,7 +1335,36 @@ def run_pipeline(
         console.print(t("main.transcribe_ok", n=len(transcribed_lines)))
 
     word_timings = None
-    if aligner == "ctc":
+    if score is not None:
+        console.print(t("main.score_fit"))
+        from pipeline.score_song import Words, build
+        if score_only:
+            score_result = build(score, score_found, score_blocks, language, score_voice)
+        else:
+            import voice_curve
+            measured = voice_curve.measure(stems.vocals)
+            listen = None
+            try:
+                listen = Words.listen(stems.vocals, language, device)
+            except Exception as e:
+                debug_log(f"Partitura sem reconhecimento das palavras: {e!r}")
+            score_result = SG.fit_recording(score, measured, voice_curve.STEP_S, score_blocks, language,
+                                            score_voice, listen)
+            score_result["heard"] = listen is not None
+            debug_log(f"Partitura: {len(score_result['lines'])} linhas, match={score_result['match']}")
+        if score_only or score_result["match"] >= 0.4:
+            word_timings = SG.word_timings(score_result)
+            if not score_only:
+                console.print(t("main.score_ok", n=len(score_result["sections"]), pct=round(score_result["match"] * 100)))
+            for s in score_result["sections"]:
+                if s["how"] == "missing":
+                    console.print(t("main.score_missing", start=f"{int(s['t0'] // 60)}:{int(s['t0'] % 60):02d}"))
+        else:
+            console.print(t("main.score_poor"))
+            score_result = None
+    if word_timings is not None:
+        pass
+    elif aligner == "ctc":
         word_timings, stems = _align_stage_ctc(
             stems, source, work_path, lyrics_path, language, device, duet, whisper_model,
             synced_lyrics_path, strict_lrc=strict_lrc, verify_alignment=verify_alignment,
@@ -1333,7 +1396,7 @@ def run_pipeline(
                 console.print(t("main.few_words", ppm=ppm))
 
         # Detecção em 2 estágios de possíveis trechos faltantes na letra oficial
-        if has_lyrics:
+        if has_lyrics and score_result is None:
             debug_log("Verificando possíveis trechos faltantes na letra (2-stage gap detection)...")
             try:
                 from pipeline.align import detect_missing_lyrics_gaps
@@ -1488,6 +1551,17 @@ def run_pipeline(
         creator=effective_creator,
     )
     song.lang_warning = lang_warning
+    if score_result is not None:
+        # pitches, lengths and the second voice exactly as in the score
+        for line in score_result["lines"]:
+            for row in [line["lead"], *line["voices"].values()]:
+                for n in row:
+                    n[2] += transpose
+        for s in score_result["sections"]:
+            s["octave"] += transpose
+            s["key"] += transpose
+        song.notes, song.phrase_breaks_after_index = SG.song_notes(
+            score_result, grid, song.gap_ms, score_voice, score_voice2)
     debug_log("ETAPA 6 - build_song concluído, escrevendo .txt")
 
     # Romanização (opt-in): reescreve o texto das notas em romaji. Depois do
@@ -1511,6 +1585,17 @@ def run_pipeline(
     song.write_json(str(json_path))
     console.print(t("main.json_ok", path=json_path))
 
+    if score_result is not None:
+        try:
+            import song_score
+            score_result.update(
+                version=song_score.VERSION, file=song_score.keep_copy(out_path, Path(score_path), file_base),
+                title=score.title, tempo=score.tempo, voice=score_voice, voiceList=song_score.voices_of(score),
+                words=Path(lyrics_path).read_text(encoding="utf-8"), chosen={}, pins=[])
+            song_score.store(out_path, score_result)
+        except Exception as e:
+            debug_log(f"Falha ao guardar a partitura (ignorada): {e}")
+
     # mod. PL: the measured line of the voice, drawn under the notes in the editor
     try:
         import voice_curve
@@ -1530,7 +1615,7 @@ def run_pipeline(
     # download. Never overwritten; the same recording is not copied twice.
     try:
         # (a voice-only input is not an original "with vocals and music")
-        if not skip_separation and not any(is_same_recording(source.audio_wav, p) for p in org_files(out_path)):
+        if not skip_separation and not score_only and not any(is_same_recording(source.audio_wav, p) for p in org_files(out_path)):
             org_path = new_org_path(out_path, file_base, f".{audio_format}")
             convert_audio(source.audio_wav, org_path, audio_format=audio_format, kind=ORIGINAL)
             console.print(t("main.org_ok", path=org_path))
@@ -1712,6 +1797,10 @@ if __name__ == "__main__":
     # idioma CANTADO da música). Default pt = o log de sempre. Ver pipeline/i18n.py.
     parser.add_argument("--ui-lang", default="pt", choices=list(SUPPORTED_LANGS),
                         help="Idioma das mensagens do log (pt/en)")
+    parser.add_argument("--score", default=None, help="MusicXML: words and pitches of the song")
+    parser.add_argument("--score-voice", default=None)
+    parser.add_argument("--score-voice2", default=None, help="second voice: a duet")
+    parser.add_argument("--score-tempo", type=float, default=None, help="quarter notes per minute, without a recording")
     parser.add_argument("--app-version", default=None,
                         help="Versão do USKMaker para o cabeçalho #CREATOR")
     parser.add_argument("--creator", default=None,
@@ -1757,6 +1846,8 @@ if __name__ == "__main__":
             strict_lrc=args.strict_lrc,
             verify_alignment=args.verify_alignment,
             skip_separation=args.skip_separation,
+            score_path=args.score, score_voice=args.score_voice, score_voice2=args.score_voice2,
+            score_tempo=args.score_tempo,
         )
     except Exception:
         debug_log("EXCEÇÃO NÃO TRATADA:\n" + traceback.format_exc())

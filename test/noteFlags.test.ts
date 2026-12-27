@@ -19,3 +19,10 @@ test("salto real dentro do mesmo cantor continua marcado em dueto", () => {
   assert.equal(isPitchOutlier(notes, 2, true), true);
   assert.equal(isPitchOutlier(notes, 0, true), false); // sem vizinha anterior
 });
+
+test("a jump written in the score is not suspicious", () => {
+  const notes = [note(0, 0), note(0, 0), note(-15, 0), note(0, 0), note(0, 0)];
+  assert.equal(isPitchOutlier(notes, 2, false), true);
+  notes[2].source = "score";
+  assert.equal(isPitchOutlier(notes, 2, false), false);
+});

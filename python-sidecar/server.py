@@ -154,6 +154,10 @@ def _run_one(job: dict) -> None:
                     strict_lrc=job.get("strict_lrc", False),
                     verify_alignment=job.get("verify_alignment"),
                     skip_separation=job.get("skip_separation", False),
+                    score_path=job.get("score_path"),
+                    score_voice=job.get("score_voice"),
+                    score_voice2=job.get("score_voice2"),
+                    score_tempo=job.get("score_tempo"),
                     origin_url=job.get("origin_url"),
                 )
             status_path.write_text(json.dumps({"status": "ok"}), encoding="utf-8")

@@ -2,7 +2,7 @@
 
 import type { SoundMode } from "./sound";
 
-export type SourceMode = "youtube" | "file";
+export type SourceMode = "youtube" | "file" | "score";
 
 export interface PipelineResult {
   txtPath: string;

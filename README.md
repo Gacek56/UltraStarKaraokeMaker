@@ -100,6 +100,17 @@ Changes made in this fork, by the version that introduced them.
 - **Warning about the length** - when the video is clearly longer or shorter than the song.
 - **Larger previews** that use the whole window, and full texts in the verse list of the editor.
 
+### Since 0.3.0
+
+- **Scores in MusicXML** (`.musicxml`, `.xml`, `.mxl`) in the note editor - the program finds the melody in the recording by itself, with free pauses, repeated choruses, a separate key for every part and men and women singing an octave apart. Nothing changes until you apply it.
+- **Every line is rated** - lines that differ from the score are dashed and wait for your decision; a line can be placed by hand and the rest is fitted again.
+- **Verses in the right place** - words are taken from the song, from the score or from a songbook file (`.txt`), and a sung verse without words is reported.
+- **All voices of the score** - main voice, second voice and choir as lines in their own colours; you choose which one is sung, for the whole song, for a single line or as a duet.
+- **New songs from a score** - with a recording from YouTube or the disk, or without any recording: then the program plays the notes itself.
+- **Line styles** - outline, core or glow, separately for the score and for the measured voice.
+- **Movable toolbars** in the note editor - right-click to choose what is visible, unlock to change the order.
+- **Messages in the editor can be closed.**
+
 ## License
 
 MIT, Copyright (c) 2026 Walter (@prof.walterfr). See the LICENSE file.

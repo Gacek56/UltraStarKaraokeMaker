@@ -227,6 +227,16 @@ struct PipelineInput {
     /// Link the file came from, when it is the [ORG] copy of a finished song.
     #[serde(default)]
     origin_url: Option<String>,
+    /// A song made from a score (MusicXML); without a link and a file its sound
+    /// is made from the notes too (mod. PL).
+    #[serde(default)]
+    score_path: Option<String>,
+    #[serde(default)]
+    score_voice: Option<String>,
+    #[serde(default)]
+    score_voice2: Option<String>,
+    #[serde(default)]
+    score_tempo: Option<f64>,
     lyrics_text: String,
     /// Letra sincronizada .lrc (LRCLIB), opcional. Quando presente, o sidecar
     /// usa os tempos de início de linha como âncoras no alinhamento.
@@ -771,7 +781,7 @@ async fn run_pipeline(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    if url.is_none() && file.is_none() {
+    if url.is_none() && file.is_none() && input.score_path.is_none() {
         return Err(tr(lang, "need_source").to_string());
     }
 
@@ -816,6 +826,10 @@ async fn run_pipeline(
         "verify_alignment": input.verify_alignment,
         "skip_separation": input.skip_separation,
         "origin_url": input.origin_url,
+        "score_path": input.score_path,
+        "score_voice": input.score_voice,
+        "score_voice2": input.score_voice2,
+        "score_tempo": input.score_tempo,
         "audio_format": input.audio_format,
         "max_video_resolution": input.max_video_resolution,
         "yt_cookies_browser": input.yt_cookies_browser,
@@ -958,7 +972,7 @@ async fn run_pipeline(
     let notes_ctc = song
         .notes
         .iter()
-        .filter(|n| matches!(n.source.as_deref(), Some("ctc") | Some("ctc_low")))
+        .filter(|n| matches!(n.source.as_deref(), Some("ctc") | Some("ctc_low") | Some("score")))
         .count();
     let notes_ctc_low = song
         .notes
@@ -1286,6 +1300,10 @@ fn main() {
             media::grab_video_frame,
             media::save_video_frame,
             media::voice_curve,
+            media::score_info,
+            media::fit_score,
+            media::load_score,
+            media::forget_score,
             media::convert_song_video,
             media::cancel_video_conversion,
             media::open_song_file,

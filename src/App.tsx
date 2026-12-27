@@ -48,6 +48,7 @@ import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
 import MissingDialog, { type Found } from "./app/MissingDialog";
 import { isYouTubeLink } from "./app/SourceLink";
+import ScoreSource, { EMPTY_SCORE, type ScoreForm } from "./app/ScoreSource";
 import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
@@ -89,6 +90,9 @@ function App() {
   const saved = useMemo(loadSettings, []);
   const [sourceMode, setSourceMode] = useState<SourceMode>(saved.sourceMode ?? "youtube");
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  // a song from a score (mod. PL); its recording is a link, a file or nothing
+  const [scoreForm, setScoreForm] = useState<ScoreForm>(EMPTY_SCORE);
+  const soundSource = sourceMode === "score" ? scoreForm.sound : sourceMode;
   const [filePath, setFilePath] = useState("");
   // Link behind a file taken from the folder of a finished song. Tied to the
   // path, so picking another file drops it by itself.
@@ -746,9 +750,10 @@ function App() {
   }
 
   function validate(allowEmptyLyrics = false): string | null {
-    if (sourceMode === "youtube" && !youtubeUrl.trim()) return t("valNeedYoutube");
-    if (sourceMode === "file" && !filePath.trim()) return t("valNeedFile");
-    if (!lyricsText.trim() && !allowEmptyLyrics) return t("valNeedLyrics");
+    if (soundSource === "youtube" && !youtubeUrl.trim()) return t("valNeedYoutube");
+    if (soundSource === "file" && !filePath.trim()) return t("valNeedFile");
+    if (sourceMode === "score" && !scoreForm.file) return t("valNeedScore");
+    if (!lyricsText.trim() && !allowEmptyLyrics && sourceMode !== "score") return t("valNeedLyrics");
     if (!title.trim()) return t("valNeedTitle");
     if (!artist.trim()) return t("valNeedArtist");
     if (!outDir.trim()) return t("valNeedOutDir");
@@ -758,20 +763,25 @@ function App() {
   // Snapshot dos campos do formulário no objeto que run_pipeline espera.
   function buildInput(languageOverride?: string, transcribeOverride?: boolean): Record<string, unknown> {
     return {
-      youtubeUrl: sourceMode === "youtube" ? youtubeUrl.trim() : null,
-      filePath: sourceMode === "file" ? filePath.trim() : null,
-      originUrl: sourceMode === "file" && fileOrigin?.path === filePath.trim() ? fileOrigin.url : null,
+      youtubeUrl: soundSource === "youtube" ? youtubeUrl.trim() : null,
+      filePath: soundSource === "file" ? filePath.trim() : null,
+      originUrl: soundSource === "file" && fileOrigin?.path === filePath.trim() ? fileOrigin.url : null,
       lyricsText,
-      transcribe: transcribeOverride ?? (!lyricsText.trim()),
+      scorePath: sourceMode === "score" ? scoreForm.file : null,
+      scoreVoice: sourceMode === "score" ? scoreForm.voice || null : null,
+      scoreVoice2: sourceMode === "score" ? scoreForm.second || null : null,
+      scoreTempo: sourceMode === "score" ? Math.min(300, Math.max(30, parseFloat(scoreForm.tempo) || 100)) : null,
+      scoreForm: sourceMode === "score" ? scoreForm : null, // only to fill the form again
+      transcribe: sourceMode !== "score" && (transcribeOverride ?? (!lyricsText.trim())),
       syncedLyrics,
       title: title.trim(),
       artist: artist.trim(),
       language: languageOverride ?? language,
       bpm: bpm.trim() ? parseFloat(bpm) : null,
       outDir: outDir.trim(),
-      withVideo: sourceMode === "youtube" ? withVideo : false,
-      bgVideo: sourceMode === "file" ? bgVideo : false,
-      bgVideoUrl: sourceMode === "file" && bgVideo ? bgVideoUrl.trim() || null : null,
+      withVideo: soundSource === "youtube" ? withVideo : false,
+      bgVideo: soundSource === "file" ? bgVideo : false,
+      bgVideoUrl: soundSource === "file" && bgVideo ? bgVideoUrl.trim() || null : null,
       cleanWork,
       withStems,
       duet,
@@ -787,7 +797,7 @@ function App() {
       strictLrc,
       verifyAlignment,
       audioFormat,
-      maxVideoResolution: sourceMode === "youtube" && withVideo ? maxVideoResolution : 0,
+      maxVideoResolution: soundSource === "youtube" && withVideo ? maxVideoResolution : 0,
       skipSeparation,
     };
   }
@@ -796,7 +806,7 @@ function App() {
   // para digitar a próxima sem reabrir o app - usado ao enfileirar.
   // read after a generation, when the values captured by the handler are old
   const formEmptyRef = useRef(true);
-  formEmptyRef.current = ![youtubeUrl, filePath, lyricsText, title, artist].some((v) => v.trim());
+  formEmptyRef.current = ![youtubeUrl, filePath, scoreForm.file, lyricsText, title, artist].some((v) => v.trim());
 
   function clearSongFields() {
     setYoutubeUrl("");
@@ -812,6 +822,7 @@ function App() {
     setTranspose("0");
     setBgVideoUrl("");
     setSkipSeparation(false);
+    setScoreForm((f) => ({ ...EMPTY_SCORE, sound: f.sound }));
   }
 
   function makeQueueItem(languageOverride?: string, transcribeOverride?: boolean): QueueItem {
@@ -902,10 +913,11 @@ function App() {
       youtubeUrl?: string | null; filePath?: string | null; lyricsText?: string;
       syncedLyrics?: string | null; language?: string; bpm?: number | null;
       transpose?: number; bgVideoUrl?: string | null; skipSeparation?: boolean;
-      originUrl?: string | null;
+      originUrl?: string | null; scoreForm?: ScoreForm | null;
     };
     setFileOrigin(i.filePath && i.originUrl ? { path: i.filePath, url: i.originUrl } : null);
-    setSourceMode(i.youtubeUrl ? "youtube" : "file");
+    setScoreForm(i.scoreForm ?? EMPTY_SCORE);
+    setSourceMode(i.scoreForm ? "score" : i.youtubeUrl ? "youtube" : "file");
     setYoutubeUrl(i.youtubeUrl ?? "");
     setFilePath(i.filePath ?? "");
     setLyricsText(i.lyricsText ?? "");
@@ -1134,11 +1146,11 @@ function App() {
     let allowEmptyLyrics = false;
     const pending = queue.filter((it) => it.status === "pending");
     const hasFormContent = Boolean(
-      (sourceMode === "youtube" ? youtubeUrl.trim() : filePath.trim()) ||
+      (sourceMode === "score" ? scoreForm.file : sourceMode === "youtube" ? youtubeUrl.trim() : filePath.trim()) ||
       title.trim() || artist.trim()
     );
 
-    if (hasFormContent && !lyricsText.trim()) {
+    if (hasFormContent && !lyricsText.trim() && sourceMode !== "score") {
       const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: APP_SHORT_NAME, kind: "warning" });
       if (!ok) {
         if (pending.length === 0) {
@@ -1545,9 +1557,28 @@ function App() {
         >
           {t("tabFile")}
         </button>
+        <button
+          className={sourceMode === "score" ? "active" : ""}
+          onClick={() => { leaveLastRun(); setSourceMode("score"); }}
+          disabled={isRunning}
+        >
+          {t("tabScore")}
+        </button>
       </div>
 
-      {sourceMode === "youtube" ? (
+      {sourceMode === "score" && (
+        <ScoreSource
+          form={scoreForm} language={language} disabled={isRunning}
+          onChange={(f) => { leaveLastRun(); setScoreForm(f); }}
+          onRead={(r) => {
+            // a second file: its words and title, unless the user wrote his own
+            if (r.lyrics) { setLyricsText(r.lyrics); setSyncedLyrics(null); }
+            if (r.title) setTitle((v) => (r.newScore || !v.trim() ? r.title : v));
+            if (r.author) setArtist((v) => (v.trim() ? v : r.author));
+          }}
+        />
+      )}
+      {soundSource === "none" ? null : soundSource === "youtube" ? (
         <div className="field-group">
           <label>{t("youtubeLabel")}</label>
           <input
@@ -1672,7 +1703,7 @@ function App() {
           <button className="mini-button" onClick={searchLyrics} disabled={isRunning || lyricsSearching}>
             {lyricsSearching ? <><span className="spinner" /> {t("searchingLyrics")}</> : t("searchLyrics")}
           </button>
-          {sourceMode === "youtube" && youtubeUrl.trim() && (
+          {soundSource === "youtube" && youtubeUrl.trim() && (
             <button className="mini-button" title={t("ytSubsHint")} onClick={applyYoutubeSubs} disabled={isRunning || lyricsSearching}>
               {t("ytSubsButton")}
             </button>

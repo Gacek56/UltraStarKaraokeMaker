@@ -34,7 +34,8 @@ export interface PitchScale {
   yOfPitch: (p: number) => number;
 }
 
-export function computePitchScale(notes: USNote[], canvasH: number): PitchScale {
+/** `range`: pitches that must be visible too (the voices of a score). */
+export function computePitchScale(notes: USNote[], canvasH: number, range: [number, number] | null = null): PitchScale {
   const laneTop = RULER_H + WAVE_H + 6;
   const laneH = canvasH - laneTop - 4;
   let pMin = Infinity;
@@ -42,6 +43,10 @@ export function computePitchScale(notes: USNote[], canvasH: number): PitchScale 
   for (const n of notes) {
     if (n.pitch < pMin) pMin = n.pitch;
     if (n.pitch > pMax) pMax = n.pitch;
+  }
+  if (range) {
+    pMin = Math.min(pMin, range[0]);
+    pMax = Math.max(pMax, range[1]);
   }
   if (!isFinite(pMin)) {
     pMin = 0;

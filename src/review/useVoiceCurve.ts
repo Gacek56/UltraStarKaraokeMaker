@@ -85,15 +85,18 @@ export function useVoiceCurve(outDir: string, song: USSong | null, lang: string,
       if (curves.second && curves.unsureSecond) voices.push({ curve: curves.second, color: look.unknown, only: curves.unsureSecond });
     }
     painter.current = new GlowPainter(data.step, voices);
-  }, [curves, data, hidden, look.main, look.second, look.unknown]);
+    painter.current.octave = octave;
+  }, [curves, data, hidden, octave, look.main, look.second, look.unknown]);
 
-  const state = useRef({ show, look, octave });
-  state.current = { show, look, octave };
+  const state = useRef({ show, look });
+  state.current = { show, look };
+  if (painter.current) painter.current.octave = octave;
   /** Called for every frame of the editor; true = the notes lie on a glow. */
-  const paint = useCallback((ctx: CanvasRenderingContext2D, scale: Omit<GlowScale, "octave">) => {
+  const paint = useCallback((ctx: CanvasRenderingContext2D, scale: GlowScale, withScore: boolean) => {
     const s = state.current;
-    if (!s.show || !painter.current) return false;
-    painter.current.draw(ctx, { ...scale, octave: s.octave }, s.look);
+    if (!s.show || !painter.current || (withScore && s.look.curveWithScore === "hidden")) return false;
+    const brightness = s.look.brightness * (withScore && s.look.curveWithScore === "dim" ? 0.5 : 1);
+    painter.current.draw(ctx, scale, { ...s.look, brightness, shape: s.look.curveShape });
     return true;
   }, []);
 

@@ -164,6 +164,67 @@ pub async fn voice_curve(
     run(cmd, &lang).await
 }
 
+/// What is in a MusicXML file; `text`: a songbook file with the words.
+#[tauri::command]
+pub async fn score_info(
+    app: tauri::AppHandle,
+    file: String,
+    text: Option<String>,
+    language: String,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_score.py")?;
+    cmd.args(["info", &format!("--file={file}"), &format!("--language={language}")]);
+    if let Some(text) = text {
+        cmd.arg(format!("--text={text}"));
+    }
+    run(cmd, &lang).await
+}
+
+/// Finds the notes of a score in the recording of a finished song. Without
+/// `file` the score kept in the folder is used again.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn fit_score(
+    app: tauri::AppHandle,
+    dir: String,
+    file: Option<String>,
+    text: Option<String>,
+    options: serde_json::Value,
+    separate: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_score.py")?;
+    cmd.args(["fit", "--dir", &dir, &format!("--options={options}")]);
+    if let Some(file) = file {
+        cmd.arg(format!("--file={file}"));
+    }
+    if let Some(text) = text {
+        cmd.arg(format!("--text={text}"));
+    }
+    if separate {
+        cmd.arg("--separate");
+    }
+    run(cmd, &lang).await
+}
+
+/// The result saved in the song folder; {} when there is none.
+#[tauri::command]
+pub fn load_score(dir: String) -> serde_json::Value {
+    std::fs::read_to_string(Path::new(&dir).join("_score.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// Removes the score from the song; its notes stay as they are.
+#[tauri::command]
+pub async fn forget_score(app: tauri::AppHandle, dir: String, lang: String) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_score.py")?;
+    cmd.args(["forget", "--dir", &dir]);
+    run(cmd, &lang).await
+}
+
 /// Converts the video of the song to MP4 (H.264); progress in the
 /// "convert-progress" event.
 #[tauri::command]

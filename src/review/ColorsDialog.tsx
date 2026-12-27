@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useI18n } from "../i18n";
 import { COLOR_KEYS, DEFAULT_LOOK, PALETTE, PERCENT_MAX, PERCENT_MIN, type CurveLook } from "./curveLook";
 
-const LABEL = { main: "curveMain", second: "curveSecond", unknown: "curveUnknown", mic: "colorsMic" } as const;
+const LABEL = { choir: "scoreChoir", main: "curveMain", second: "curveSecond", unknown: "curveUnknown", mic: "colorsMic" } as const;
 
 /** Colours of the curves. Lies beside the notes, so every change is seen at once. */
 export default function ColorsDialog({ look, onChange, onClose }: {

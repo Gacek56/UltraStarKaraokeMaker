@@ -208,3 +208,79 @@ def test_language_tags_change_only_the_syllables(stages, monkeypatch):
     assert {n["lang"] for n in plain["notes"]} == {None}
     english = [n["text"].strip() for n in tagged["notes"] if n["lang"] == "en" and "~" not in n["text"]]
     assert english == ["beau", "ti", "ful", "eve", "ning", "won", "der", "ful"], english
+
+
+# ------------------------------------------------- mod. PL (0.3.0): from a score
+
+@pytest.fixture
+def scored(stages, monkeypatch):
+    """The carol of the tests, "sung" as a clean tone."""
+    from score_files import carol
+    from pipeline.musicxml import read_score
+    from pipeline.score_align import lead_line
+    path = carol(stages / "carol.xml")
+    s = read_score(path)
+    y, now = [np.zeros(SR * 2)], 2.0
+    for sec in (0, 1, 1):
+        for n in lead_line(s.sections[sec], None):
+            t = np.arange(int(SR * n.length * 0.5)) / SR
+            hz = 220 * 2 ** ((n.pitch + 3) / 12)
+            y.append(sum(np.sin(2 * np.pi * hz * k * t) / k for k in range(1, 5)) * 0.3 * np.minimum(1, (t[-1] - t) / 0.03))
+        y.append(np.zeros(SR))
+    voc = stages / "src" / "sung.wav"
+    sf.write(str(voc), np.concatenate(y), SR)
+    wav = stages / "src" / "audio.wav"
+    monkeypatch.setattr(pipeline_main, "separate_vocals", lambda *a, **k: Stems(vocals=voc, instrumental=wav))
+
+    def no(*a, **k):
+        raise AssertionError("the score already gives the times")
+    monkeypatch.setattr(pipeline_main, "_align_with_ctc", no)
+    lyrics = stages / "lyrics.txt"
+    lyrics.write_text("[Zwrotka 1]\nLatem na łące śpiewa wiatrak,\ndołem nad stawem trzcina szumi.\n\n[Refren]\nHej ho, hej ho,\nwoła echo nam.\n",
+                      encoding="utf-8")
+    out = stages / "out"
+    return dict(lyrics_path=str(lyrics), title="Test", artist="Zespół", language="pl", out_dir=str(out), ui_lang="pl",
+                score_path=str(path)), out
+
+
+def _finished(out):
+    status = json.loads((out / "_job_status.json").read_text(encoding="utf-8"))
+    assert status == {"status": "ok"}, (out / "_process_output.log").read_text(encoding="utf-8")
+    return json.loads((out / "song_data.json").read_text(encoding="utf-8")), json.loads((out / "_score.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("transpose", [0, 2])
+def test_song_from_a_score_and_a_recording(scored, transpose):
+    job, out = scored
+    server._run_one(dict(job, url="https://www.youtube.com/watch?v=x", transpose=transpose))
+    song, score = _finished(out)
+    assert [x["kind"] for x in score["sections"]] == ["verse", "refrain", "refrain"]
+    # 220 Hz three semitones up is C4, as written
+    assert [n["pitch"] for n in song["notes"][:5]] == [transpose + p for p in (0, 2, 4, 5, 7)]
+    first = song["gap_ms"] / 1000 + song["notes"][0]["start_beat"] * 60 / (song["bpm"] * 4)
+    assert abs(first - 2.0) < 0.12
+    assert "".join(n["text"] for n in song["notes"]).count("Hej ho,") == 2  # the repeated refrain was found
+    assert (out / "Zespoł - Test [SCORE].xml").is_file() and (out / "_voice_curve.json").is_file()
+
+
+def test_song_from_a_score_without_any_recording(scored):
+    job, out = scored
+    server._run_one(dict(job, url=None, file=None, score_tempo=120))
+    song, score = _finished(out)
+    assert len(song["notes"]) == 18 + 9 and song["notes"][0]["pitch"] == 0
+    first = song["gap_ms"] / 1000 + song["notes"][0]["start_beat"] * 60 / (song["bpm"] * 4)
+    assert abs(first - 2.0) < 0.1  # four beats of the metronome
+    assert not list(out.glob("*[[]ORG]*"))
+
+
+def test_a_score_of_another_song_is_not_forced(scored, monkeypatch):
+    job, out = scored
+    monkeypatch.setattr(pipeline_main, "_align_with_ctc", lambda stems, *a, **k: (_timings("ctc"), stems))
+    import voice_curve
+    rng = np.random.default_rng(3)
+    p = [int(x) * 100 for x in np.repeat(rng.integers(0, 12, 240), 18)]
+    monkeypatch.setattr(voice_curve, "measure", lambda *a, **k: {"p": p, "c": [90] * len(p)})
+    server._run_one(dict(job, url="https://www.youtube.com/watch?v=x"))
+    assert json.loads((out / "_job_status.json").read_text(encoding="utf-8")) == {"status": "ok"}
+    assert "Nuty nie pasują do tego nagrania" in (out / "_process_output.log").read_text(encoding="utf-8")
+    assert not (out / "_score.json").exists()

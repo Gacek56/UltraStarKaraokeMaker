@@ -1030,6 +1030,14 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "Não consegui verificar as versões. Confira a conexão com a internet.",
         "en": "The versions could not be checked. Check the internet connection.",
     },
+    "media.no_frame": {
+        "pt": "Não consegui ler esse quadro do vídeo.",
+        "en": "This frame of the video cannot be read.",
+    },
+    "curve.no_voice": {
+        "pt": "Não há na pasta uma gravação com voz (um arquivo [VOC] ou {mark}).",
+        "en": "The folder has no recording with the voice (a [VOC] or {mark} file).",
+    },
 }
 
 # Polish lives in its own file, so that updates of this one merge cleanly.

@@ -109,6 +109,8 @@ import {
 import VolumeControl from "./VolumeControl";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
+import { VoiceCurveLegend, VoiceCurveTools } from "./VoiceCurveBar";
+import { useVoiceCurve } from "./useVoiceCurve";
 import NoteInspector, { GroupInspector } from "./NoteInspector";
 import { SINGER_COLORS, SINGER_STRIP_HEIGHT, effectiveSinger, fillDuetBreaks, fillDuetSingers, fixOverlaps } from "./duet";
 
@@ -699,6 +701,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
   }, [micCalibrating, changeMicLatency, t]);
 
+  const curve = useVoiceCurve(outDir, song, lang, t("unknownError"));
+  const { paint: paintCurve, lookRef: curveLookRef } = curve;
+
   // ------------------------------------------------------------- desenho
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -943,6 +948,9 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
     ctx.setLineDash([]);
 
+    // --- voice curve, under the notes (mod. PL) ---
+    const onGlow = paintCurve(ctx, { start, pxPerSec, width: w, height: h, laneTop, semitoneH, yOfPitch });
+
     // --- notas ---
     ctx.font = "11px system-ui";
     ctx.textBaseline = "middle";
@@ -977,6 +985,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         ctx.roundRect(x, y, nw, nh, 3);
       }
       ctx.fill();
+      if (onGlow) {
+        ctx.strokeStyle = "#0d0d12";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
       // Dueto (#46): faixa embaixo da nota com a cor do cantor
       if (s.duet) {
         ctx.fillStyle = SINGER_COLORS[effectiveSinger(s.notes, i)];
@@ -998,7 +1012,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       }
 
       // texto da sílaba: acima da nota, para não depender da largura dela
-      ctx.fillStyle = isSel ? "#ffd9b0" : "#c9c9d6";
+      if (onGlow) {
+        ctx.strokeStyle = "#0d0d12";
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = "round";
+        ctx.strokeText(n.text.trim(), x + 1, y - 8);
+        ctx.lineWidth = 1;
+      }
+      ctx.fillStyle = isSel ? "#ffd9b0" : onGlow ? "#ffffff" : "#c9c9d6";
       ctx.fillText(n.text.trim(), x + 1, y - 8);
       ctx.globalAlpha = 1;
     }
@@ -1047,13 +1068,14 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
     // --- rastro do sing-along (mic), por cima das notas ---
     if (micEnabledRef.current && micTrailRef.current.length > 1) {
-      // rosa = fora da nota, branco = acertou na dificuldade escolhida
+      // cor escolhida = fora da nota, branco = acertou na dificuldade escolhida
+      const micColor = curveLookRef.current.look.mic;
       ctx.lineWidth = 2;
       const arr = micTrailRef.current;
       for (let i = 1; i < arr.length; i++) {
         // pausa na voz = traçado interrompido, não uma reta entre duas notas
         if (arr[i].t - arr[i - 1].t > MIC_GAP_S) continue;
-        ctx.strokeStyle = arr[i].hit ? "#ffffff" : "#ff3fa4";
+        ctx.strokeStyle = arr[i].hit ? "#ffffff" : micColor;
         ctx.beginPath();
         ctx.moveTo(xOf(arr[i - 1].t), yOfPitch(arr[i - 1].pitch));
         ctx.lineTo(xOf(arr[i].t), yOfPitch(arr[i].pitch));
@@ -1061,7 +1083,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       }
       const rate = micHitRate(arr);
       if (rate !== null) {
-        ctx.fillStyle = "#ff3fa4";
+        ctx.fillStyle = micColor;
         ctx.font = "bold 13px system-ui";
         ctx.fillText(`🎤 ${Math.round(rate * 100)}%`, 36, laneTop + 12);
       }
@@ -1173,6 +1195,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const lineShape = song ? `${song.notes.length}|${song.phrase_breaks_after_index.join(",")}` : "";
   useEffect(() => setAnchors({}), [lineShape]);
   useEffect(() => draw(), [anchors, draw]);
+  // another colour, filter or voice: the picture changes without playback
+  useEffect(() => draw(), [curve.show, curve.look, curve.hidden, curve.median, curve.present, draw]);
   suspectLinesRef.current = suspect.lines;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
@@ -3197,6 +3221,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         {micSupported && (
           <button
             className={micEnabled ? "mic-on" : undefined}
+            style={micEnabled ? { borderColor: curve.look.mic } : undefined}
             onClick={() => void toggleMic()}
             title={t("micToggleHint")}
             aria-pressed={micEnabled}
@@ -3254,6 +3279,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             {t("midiToggleLabel")}
           </button>
         )}
+        <VoiceCurveTools curve={curve} />
         <VolumeControl
           label={t("keysVolumeLabel")}
           icon="🔊"
@@ -3469,6 +3495,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         <TimingLegend notes={song.notes} showTiming={hasSourceInfo} duet={!!song.duet} />
       )}
 
+      <div className="legend-row">
+      <VoiceCurveLegend curve={curve} />
       <ShortcutLegend
         summary={t("shortcutsTitle")}
         groups={[
@@ -3478,6 +3506,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           { title: t("shortcutsAlongTitle"), items: t("shortcutsAlong") },
         ]}
       />
+      </div>
 
       {/* Sempre montada e de altura fixa: se aparecesse só com nota selecionada
           ou com aviso, o piano roll mudaria de tamanho a cada clique (issue #51). */}

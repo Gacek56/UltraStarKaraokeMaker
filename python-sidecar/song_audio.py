@@ -240,6 +240,7 @@ def rebuild(d: Path, source: str, mode: str, fmt: str, stems_wanted: bool, allow
         if not inside:
             # separated tracks of the previous recording would mislead the editor
             shutil.rmtree(d / "_work" / "stems", ignore_errors=True)
+            (d / "_voice_curve.json").unlink(missing_ok=True)
         return {"file": final_name, "org": saved_org, "mode": mode,
                 "previous": game_name if has_game and game_name != final_name else None}
     finally:

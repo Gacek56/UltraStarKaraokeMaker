@@ -42,6 +42,7 @@
       "../python-sidecar/fetch_assets.py",
       "../python-sidecar/song_audio.py",
       "../python-sidecar/song_media.py",
+      "../python-sidecar/voice_curve.py",
       "../python-sidecar/check_updates.py",
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
@@ -53,7 +54,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {

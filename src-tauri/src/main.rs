@@ -145,6 +145,7 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "save_backup_failed" => if en { "The backup copy of '{path}' could not be made: {err}\nNothing was changed on disk." } else { "Não consegui fazer a cópia de segurança de '{path}': {err}\nNada foi alterado no disco." },
         "restore_failed" => if en { "The backup could not be restored ('{path}'): {err}" } else { "Não consegui restaurar a cópia ('{path}'): {err}" },
         "media" => if en { "The file of the song could not be processed: {err}" } else { "Não consegui processar o arquivo da música: {err}" },
+        "delete_file" => if en { "'{path}' could not be deleted: {err}" } else { "Não consegui excluir '{path}': {err}" },
         "unknown_error" => if en { "unknown sidecar error" } else { "erro desconhecido no sidecar" },
         _ => "",
     }
@@ -1281,6 +1282,10 @@ fn main() {
             tools::list_song_audio,
             tools::rebuild_song_audio,
             media::set_song_media,
+            media::delete_song_media,
+            media::grab_video_frame,
+            media::save_video_frame,
+            media::voice_curve,
             media::convert_song_video,
             media::cancel_video_conversion,
             media::open_song_file,

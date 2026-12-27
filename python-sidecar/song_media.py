@@ -4,6 +4,11 @@ song_media.py - cover, background and video of a finished song (mod. PL).
 
   set      puts a file of the user in the song: copied to its folder, written
            in the chart; the file it replaces stays there with a date.
+  unset    forgets one of them (the file itself goes to the recycle bin in
+           media.rs, before this).
+  frame    a still of the video in full size, for the preview; --step moves by
+           single frames from --time.
+  save-frame  that still, cropped, as the cover or the background.
   convert  turns a video the program cannot play into MP4 (H.264): repackaged
            without any loss when the picture already is H.264, encoded again
            otherwise, never larger than the original, which stays as "[ORG]".
@@ -21,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -178,6 +184,124 @@ def set_media(d: Path, kind: str, source: Path) -> dict:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def unset(d: Path, kind: str) -> dict:
+    header, field, _, url_header, url_field = KINDS[kind]
+    headers: dict = {header: None}
+    fields: dict = {field: None}
+    if url_header:
+        headers[url_header] = None
+        fields[url_field] = None
+    if kind == "video":
+        headers["VIDEOGAP"] = None
+        fields["video_gap"] = None
+    update_headers(_chart(d), headers)
+    update_song_json(d, fields)
+    return {"kind": kind}
+
+
+# ----------------------------------------------------------------------- frames
+
+def _song_video(d: Path) -> Path:
+    name = read_headers(_chart(d)).get("VIDEO")
+    src = d / name if name else None
+    if src is None or not src.is_file():
+        raise UserError(t("audio.no_source", path=src or d))
+    return src
+
+
+def frame_times(video: Path, around: float) -> tuple[list[float], float]:
+    """Times of the frames near a moment (from 0), and the start of the file."""
+    out = subprocess.run(
+        [ffprobe_exe(), "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time:format=start_time",
+         "-read_intervals", f"{max(0.0, around - 3):.3f}%{around + 3:.3f}", "-of", "json", str(video)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, **NO_WINDOW)
+    data = json.loads(out.stdout or "{}")
+    try:
+        start = float(data.get("format", {}).get("start_time", 0))
+    except ValueError:
+        start = 0.0
+    times = sorted({float(p["pts_time"]) - start for p in data.get("packets", []) if "pts_time" in p})
+    return times, start
+
+
+def pick_frame(times: list[float], time: float, step: int) -> float:
+    """The frame on the screen at `time` (the last one that already started)."""
+    if not times:
+        return max(0.0, time)
+    now = max((i for i, x in enumerate(times) if x <= time + 0.002), default=0)
+    return times[min(len(times) - 1, max(0, now + step))]
+
+
+def grab(video: Path, time: float, dest: Path, width: int | None = None) -> None:
+    # half a millisecond early: the first frame at or after it is the one
+    args = ["-ss", f"{max(0.0, time - 0.0005):.4f}", "-i", str(video), "-map", "0:v:0", "-frames:v", "1"]
+    if width:
+        args += ["-vf", f"scale={width}:-2"]
+    subprocess.run([ffmpeg_exe(), "-y", "-v", "error", "-nostdin", *args, "-q:v", "1", str(dest)],
+                   capture_output=True, timeout=120, **NO_WINDOW)
+    if not dest.is_file():
+        raise UserError(t("media.no_frame"))
+
+
+def dark_bars(images: list) -> list[float]:
+    """Black bars common to all pictures: left, top, right, bottom as shares."""
+    import numpy as np
+    bars = None
+    for im in images:
+        a = np.asarray(im.convert("L"))
+        if a.max() < 40:
+            continue  # a black picture says nothing
+        lit_rows = np.flatnonzero(np.percentile(a, 98, axis=1) > 24)
+        lit_cols = np.flatnonzero(np.percentile(a, 98, axis=0) > 24)
+        if not lit_rows.size or not lit_cols.size:
+            continue
+        h, w = a.shape
+        found = [lit_cols[0] / w, lit_rows[0] / h, 1 - (lit_cols[-1] + 1) / w, 1 - (lit_rows[-1] + 1) / h]
+        bars = found if bars is None else [min(x, y) for x, y in zip(bars, found)]
+    return [round(float(b), 4) if b > 0.01 else 0.0 for b in bars or [0, 0, 0, 0]]
+
+
+def frame(d: Path, time: float, step: int, bars: bool) -> dict:
+    from PIL import Image
+    video = _song_video(d)
+    times, _ = frame_times(video, time)
+    at = pick_frame(times, time, step)
+    folder = Path(tempfile.gettempdir()) / "uskmaker-frame"
+    folder.mkdir(exist_ok=True)
+    dest = folder / "frame.jpg"
+    dest.unlink(missing_ok=True)
+    grab(video, at, dest)
+    result = {"file": str(dest), "time": at}
+    with Image.open(dest) as im:
+        result["width"], result["height"] = im.size
+        if bars:
+            samples = [im.copy()]
+            length = (probe(video) or {}).get("duration") or 0
+            for i, share in enumerate((0.2, 0.4, 0.6, 0.8)):
+                part = folder / f"sample{i}.jpg"
+                with contextlib.suppress(UserError, OSError):
+                    grab(video, length * share, part, width=480)
+                    with Image.open(part) as sample:
+                        samples.append(sample.copy())
+            result["bars"] = dark_bars(samples)
+    return result
+
+
+def save_frame(d: Path, kind: str, time: float, crop: list[int]) -> dict:
+    from PIL import Image
+    video = _song_video(d)
+    with tempfile.TemporaryDirectory() as tmp:
+        full = Path(tmp) / "full.png"
+        grab(video, time, full)
+        dest = Path(tmp) / "frame.jpg"
+        with Image.open(full) as im:
+            x, y, w, h = crop
+            x, y = max(0, min(x, im.width - 1)), max(0, min(y, im.height - 1))
+            box = (x, y, min(im.width, x + w), min(im.height, y + h))
+            im.convert("RGB").crop(box).save(dest, "JPEG", quality=95)
+        return set_media(d, kind, dest)
+
+
 # ---------------------------------------------------------------------- convert
 
 def probe(path: Path) -> dict | None:
@@ -255,10 +379,7 @@ def _good(path: Path, info: dict) -> bool:
 
 def convert(d: Path, allow_loss: bool) -> dict:
     chart = _chart(d)
-    name = read_headers(chart).get("VIDEO")
-    src = d / name if name else None
-    if src is None or not src.is_file():
-        raise UserError(t("audio.no_source", path=src or d))
+    src = _song_video(d)
     info = probe(src)
     if info is None:
         raise UserError(t("media.broken_video", file=src.name))
@@ -351,17 +472,30 @@ def _audio_bitrate(path: Path) -> int | None:
 def main(argv: list[str] | None = None) -> int:
     set_ui_lang(os.environ.get("USKMAKER_LANG"))
     ap = argparse.ArgumentParser()
-    ap.add_argument("action", choices=["set", "convert"])
+    ap.add_argument("action", choices=["set", "unset", "frame", "save-frame", "convert"])
     ap.add_argument("--dir", required=True)
     ap.add_argument("--kind", choices=list(KINDS))
     ap.add_argument("--source")
     ap.add_argument("--allow-loss", action="store_true")
+    ap.add_argument("--time", type=float, default=0.0)
+    ap.add_argument("--step", type=int, default=0)
+    ap.add_argument("--bars", action="store_true")
+    ap.add_argument("--crop", help="x,y,width,height in pixels of the video")
     args = ap.parse_args(argv)
     d = Path(args.dir).absolute()
     ensure_ffmpeg_on_path()
     with contextlib.redirect_stdout(sys.stderr):
         try:
-            result = set_media(d, args.kind, Path(args.source)) if args.action == "set" else convert(d, args.allow_loss)
+            if args.action == "set":
+                result = set_media(d, args.kind, Path(args.source))
+            elif args.action == "unset":
+                result = unset(d, args.kind)
+            elif args.action == "frame":
+                result = frame(d, args.time, args.step, args.bars)
+            elif args.action == "save-frame":
+                result = save_frame(d, args.kind, args.time, [int(v) for v in args.crop.split(",")])
+            else:
+                result = convert(d, args.allow_loss)
         except UserError as e:
             result = {"error": str(e)}
         except Exception as e:  # noqa: BLE001

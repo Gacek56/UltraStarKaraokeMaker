@@ -284,6 +284,20 @@ pub async fn read_audio_tags(
     Ok(serde_json::to_value(tags).unwrap_or_else(|_| serde_json::json!({})))
 }
 
+/// Where the missing pictures and video come from (mod. PL).
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssetOptions {
+    /// YouTube link the song was made from
+    source_url: Option<String>,
+    /// picked by the user in the list of proposals
+    video_url: Option<String>,
+    cover_url: Option<String>,
+    /// only list the proposals; `duration`: length of the song
+    search: bool,
+    duration: f64,
+}
+
 /// Baixa os assets faltantes (capa/fundo/vídeo) de um pacote já existente.
 /// Roda o script leve `fetch_assets.py` (só rede, sem GPU/sidecar). `want` é
 /// "cover,bg,video" (subconjunto). Devolve o JSON do script
@@ -300,6 +314,7 @@ pub async fn fetch_package_assets(
     want: String,
     lang: String,
     yt_cookies_browser: Option<String>,
+    options: Option<AssetOptions>,
 ) -> Result<serde_json::Value, String> {
     let (code_dir, python_exe) = resolve_sidecar(&app, &lang)?;
     let script = code_dir.join("fetch_assets.py");
@@ -310,6 +325,17 @@ pub async fn fetch_package_assets(
         .arg("--title").arg(&title)
         .arg("--artist").arg(&artist)
         .arg("--want").arg(&want);
+    let options = options.unwrap_or_default();
+    for (name, value) in
+        [("source-url", &options.source_url), ("video-url", &options.video_url), ("cover-url", &options.cover_url)]
+    {
+        if let Some(v) = value {
+            cmd.arg(format!("--{name}={v}"));
+        }
+    }
+    if options.search {
+        cmd.arg("--search").arg(format!("--duration={}", options.duration));
+    }
     if let Some(b) = yt_cookies_browser.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
         cmd.env(YT_COOKIES_ENV, b);
     }

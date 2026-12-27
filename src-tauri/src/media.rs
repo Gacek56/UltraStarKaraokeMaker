@@ -77,6 +77,93 @@ pub async fn set_song_media(
     run(cmd, &lang).await
 }
 
+/// Takes a cover, background or video out of the song. The file goes to the
+/// recycle bin; where there is none (a network drive) nothing happens and
+/// {"needsPermanent": true} comes back, so the window can ask again.
+#[tauri::command]
+pub async fn delete_song_media(
+    app: tauri::AppHandle,
+    dir: String,
+    kind: String,
+    file: String,
+    permanent: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let failed = |e: String| tr(&lang, "delete_file").replace("{path}", &file).replace("{err}", &e);
+    if let Some(path) = file_in(&dir, &file) {
+        if permanent {
+            std::fs::remove_file(&path).map_err(|e| failed(e.to_string()))?;
+        } else {
+            let target = path.clone();
+            // its own thread: on Windows the recycle bin needs COM set up its way
+            let done = tokio::task::spawn_blocking(move || trash::delete(&target)).await;
+            if !matches!(done, Ok(Ok(()))) && path.is_file() {
+                // in use (a player has it open) is not "no recycle bin"
+                std::fs::OpenOptions::new().write(true).open(&path).map_err(|e| failed(e.to_string()))?;
+                return Ok(serde_json::json!({ "needsPermanent": true }));
+            }
+        }
+    }
+    let mut cmd = script(&app, &lang, "song_media.py")?;
+    cmd.args(["unset", "--dir", &dir, "--kind", &kind]);
+    run(cmd, &lang).await
+}
+
+/// A still of the song's video for the preview. `step`: frames from `time`.
+#[tauri::command]
+pub async fn grab_video_frame(
+    app: tauri::AppHandle,
+    dir: String,
+    time: f64,
+    step: i32,
+    bars: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_media.py")?;
+    cmd.args(["frame", "--dir", &dir, &format!("--time={time}"), &format!("--step={step}")]);
+    if bars {
+        cmd.arg("--bars");
+    }
+    run(cmd, &lang).await
+}
+
+/// Saves a still as the cover or the background. `crop`: x, y, width, height.
+#[tauri::command]
+pub async fn save_video_frame(
+    app: tauri::AppHandle,
+    dir: String,
+    kind: String,
+    time: f64,
+    crop: [u32; 4],
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let [x, y, w, h] = crop;
+    let mut cmd = script(&app, &lang, "song_media.py")?;
+    cmd.args(["save-frame", "--dir", &dir, "--kind", &kind, &format!("--time={time}")]);
+    cmd.arg(format!("--crop={x},{y},{w},{h}"));
+    run(cmd, &lang).await
+}
+
+/// The measured line of the voice for the editor (voice_curve.py).
+#[tauri::command]
+pub async fn voice_curve(
+    app: tauri::AppHandle,
+    dir: String,
+    second: bool,
+    separate: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "voice_curve.py")?;
+    cmd.args(["--dir", &dir]).kill_on_drop(true);
+    if second {
+        cmd.arg("--second");
+    }
+    if separate {
+        cmd.arg("--separate");
+    }
+    run(cmd, &lang).await
+}
+
 /// Converts the video of the song to MP4 (H.264); progress in the
 /// "convert-progress" event.
 #[tauri::command]
@@ -133,6 +220,12 @@ pub async fn cancel_video_conversion(state: tauri::State<'_, ConversionState>, l
     Ok(())
 }
 
+/// A file directly in the song folder.
+fn file_in(dir: &str, file: &str) -> Option<PathBuf> {
+    let path = Path::new(dir).join(Path::new(file).file_name()?);
+    path.is_file().then_some(path)
+}
+
 /// A media file directly in the song folder; nothing else may be opened.
 fn media_in(dir: &str, file: &str) -> Option<PathBuf> {
     const EXTS: &[&str] = &[
@@ -178,6 +271,25 @@ mod tests {
         assert_eq!(media_in(&song, "x.exe"), None);
         assert_eq!(media_in(&song, "missing.avi"), None);
         assert_eq!(media_in(&song, "../out.avi"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn files_to_delete_stay_inside_the_song_folder() {
+        let dir = std::env::temp_dir().join(format!("uskmaker_delete_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("song")).unwrap();
+        std::fs::write(dir.join("out.jpg"), "x").unwrap();
+        let cover = dir.join("song").join("a [CO].jpg");
+        std::fs::write(&cover, "x").unwrap();
+        let song = dir.join("song").to_string_lossy().to_string();
+        assert_eq!(file_in(&song, "../out.jpg"), None);
+        assert_eq!(file_in(&song, "a [CO].jpg"), Some(cover.clone()));
+        #[cfg(windows)]
+        {
+            trash::delete(&cover).unwrap();
+            assert!(!cover.exists());
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

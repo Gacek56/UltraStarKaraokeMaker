@@ -24,7 +24,10 @@ import argparse
 import contextlib
 import json
 import os
+import re
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -118,6 +121,12 @@ def main() -> int:
     ap.add_argument("--title", required=True)
     ap.add_argument("--artist", required=True)
     ap.add_argument("--want", required=True, help="cover,bg,video (vírgula)")
+    # mod. PL: what the user chose, and where the recording came from
+    ap.add_argument("--source-url", help="YouTube link of the song: its video and thumbnail")
+    ap.add_argument("--video-url")
+    ap.add_argument("--cover-url")
+    ap.add_argument("--search", action="store_true", help="only lists what was found; downloads nothing")
+    ap.add_argument("--duration", type=float, default=0.0, help="length of the song, to sort the videos")
     args = ap.parse_args()
 
     ensure_ffmpeg_on_path()  # yt-dlp/ffmpeg cru (ver proc_utils)
@@ -131,25 +140,174 @@ def main() -> int:
     # imprimem avisos/progresso no stdout - desviamos tudo isso para o stderr
     # (diagnóstico) para que o stdout contenha apenas o JSON final.
     with contextlib.redirect_stdout(sys.stderr):
-        _download(d, args.artist, args.title, want, base, txt, result)
+        if args.search:
+            result = search(args.artist, args.title, want, args.duration)
+        else:
+            _download(d, args.artist, args.title, want, base, txt, result,
+                      args.source_url, args.video_url or args.source_url, args.cover_url)
 
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
+_YT_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})")
+
+
+def youtube_id(url: str | None) -> str | None:
+    m = _YT_ID.search(url or "")
+    return m.group(1) if m else None
+
+
+def _get(url: str) -> bytes:
+    import requests
+    r = requests.get(url, timeout=20)
+    r.raise_for_status()
+    return r.content
+
+
+def save_thumbnail(url: str | None, dest: Path, square: bool) -> bool:
+    """Thumbnail of a YouTube video, without its black bars; square = cover."""
+    import io
+
+    from PIL import Image
+
+    from song_media import dark_bars
+    vid = youtube_id(url)
+    if not vid:
+        return False
+    for name in ("maxresdefault", "hq720", "sddefault", "hqdefault"):
+        try:
+            im = Image.open(io.BytesIO(_get(f"https://i.ytimg.com/vi/{vid}/{name}.jpg"))).convert("RGB")
+        except Exception as e:  # noqa: BLE001 - not every size exists
+            print(f"[thumbnail] {name}: {e}")
+            continue
+        left, top, right, bottom = dark_bars([im])
+        im = im.crop((round(left * im.width), round(top * im.height),
+                      round((1 - right) * im.width), round((1 - bottom) * im.height)))
+        if square:
+            side = min(im.size)
+            x, y = (im.width - side) // 2, (im.height - side) // 2
+            im = im.crop((x, y, x + side, y + side))
+        im.save(dest, "JPEG", quality=92)
+        return True
+    return False
+
+
+def search(artist: str, title: str, want: set, duration: float) -> dict:
+    """Up to 5 videos (closest length first) and 5 covers, with previews."""
+    folder = Path(tempfile.gettempdir()) / "uskmaker-previews"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def preview(url: str, name: str) -> str | None:
+        try:
+            (folder / name).write_bytes(_get(url))
+            return str(folder / name)
+        except Exception as e:  # noqa: BLE001
+            print(f"[preview] {e}")
+            return None
+
+    found: dict = {"videos": [], "covers": [], "errors": []}
+    if "video" in want:
+        try:
+            videos = search_videos(f"{artist} {title}")
+            if duration > 0:
+                videos.sort(key=lambda v: abs(v["duration"] - duration) if v["duration"] else 1e9)
+            for v in videos[:5]:
+                v["preview"] = preview(f"https://i.ytimg.com/vi/{v['id']}/mqdefault.jpg", f"{v['id']}.jpg")
+                found["videos"].append(v)
+        except Exception as e:  # noqa: BLE001
+            found["errors"].append(t("assets.failed_video", err=e))
+    if "cover" in want:
+        for i, c in enumerate(search_covers(artist, title)[:5]):
+            c["preview"] = preview(c["url"], f"cover{i}.jpg")
+            if c["preview"]:
+                found["covers"].append(c)
+    return found
+
+
+def search_videos(query: str) -> list[dict]:
+    import subprocess
+
+    from pipeline.download import _yt_dlp_base_cmd
+    out = subprocess.run([*_yt_dlp_base_cmd(), "--flat-playlist", "-J", f"ytsearch10:{query}"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr.strip().splitlines() or ["yt-dlp"])[-1])
+    entries = json.loads(out.stdout).get("entries") or []
+    return [{"id": e["id"], "url": f"https://www.youtube.com/watch?v={e['id']}", "title": e.get("title") or "",
+             "channel": e.get("channel") or e.get("uploader") or "", "duration": e.get("duration") or None}
+            for e in entries if e.get("id") and len(e["id"]) == 11]
+
+
+def search_covers(artist: str, title: str) -> list[dict]:
+    """Album covers from iTunes and Deezer; the ones that match come first."""
+    import requests
+
+    from pipeline.metadata import _HTTP_TIMEOUT, _USER_AGENT, _matches
+    rows: list[tuple[bool, dict]] = []
+
+    def ask(url: str, params: dict) -> dict:
+        r = requests.get(url, params=params, headers={"User-Agent": _USER_AGENT}, timeout=_HTTP_TIMEOUT)
+        r.raise_for_status()
+        return r.json()
+    try:
+        for r in ask("https://itunes.apple.com/search",
+                     {"term": f"{artist} {title}", "media": "music", "entity": "song", "limit": 10}).get("results") or []:
+            if r.get("artworkUrl100"):
+                rows.append((_matches(r.get("artistName"), r.get("trackName"), artist, title), {
+                    "url": r["artworkUrl100"].replace("100x100", "600x600"),
+                    "label": f"{r.get('artistName') or ''} – {r.get('collectionName') or r.get('trackName') or ''}"}))
+    except Exception as e:  # noqa: BLE001
+        print(t("metadata.itunes_failed", err=e))
+    try:
+        for r in ask("https://api.deezer.com/search", {"q": f"{artist} {title}", "limit": 10}).get("data") or []:
+            album, who = r.get("album") or {}, (r.get("artist") or {}).get("name") or ""
+            if album.get("cover_xl"):
+                rows.append((_matches(who, r.get("title"), artist, title), {
+                    "url": album["cover_xl"], "label": f"{who} – {album.get('title') or ''}"}))
+    except Exception as e:  # noqa: BLE001
+        print(t("metadata.deezer_failed", err=e))
+    rows.sort(key=lambda x: not x[0])
+    seen: set = set()
+    out = []
+    for _, c in rows:
+        if c["url"] not in seen and c["label"].lower() not in seen:
+            seen |= {c["url"], c["label"].lower()}
+            out.append(c)
+    return out
+
+
 def _download(d: Path, artist: str, title: str, want: set, base: str,
-              txt: Path | None, result: dict) -> None:
+              txt: Path | None, result: dict, source_url: str | None = None,
+              video_url: str | None = None, cover_url: str | None = None) -> None:
+    thumbnail = source_url or video_url
     # Capa e/ou fundo: fetch_metadata baixa a capa (MusicBrainz/CAA) e, com
     # FANARTTV_API_KEY, o fundo 16:9. Uma chamada cobre os dois.
     if want & {"cover", "bg"}:
         try:
             cover_out = d / f"{base} [CO].jpg"
             bg_out = (d / f"{base} [BG].jpg") if "bg" in want else None
-            meta = fetch_metadata(
-                audio_path=_find_audio(d) or d,
-                artist=artist, title=title,
-                out_cover_path=cover_out, use_network=True, out_bg_path=bg_out,
-            )
+            # the cover search always writes a file: next to the song only when a
+            # cover is wanted, or it would replace the one that is there
+            with tempfile.TemporaryDirectory() as tmp:
+                found_cover = Path(tmp) / "cover.jpg"
+                meta = fetch_metadata(
+                    audio_path=_find_audio(d) or d,
+                    artist=artist, title=title,
+                    out_cover_path=found_cover, use_network=True, out_bg_path=bg_out,
+                )
+                if "cover" in want:
+                    if cover_url:  # picked by the user
+                        from pipeline.metadata import _save_cover_image
+                        _save_cover_image(_get(cover_url), found_cover)
+                    if found_cover.is_file():
+                        shutil.copyfile(found_cover, cover_out)
+                        meta.cover_path = cover_out
+            if "cover" in want and not cover_out.exists() and save_thumbnail(thumbnail, cover_out, square=True):
+                meta.cover_path = cover_out
+            if "bg" in want and not bg_out.exists() and save_thumbnail(thumbnail, bg_out, square=False):
+                meta.background_path = bg_out
             if "cover" in want and meta.cover_path and Path(meta.cover_path).exists():
                 result["cover"] = cover_out.name
                 _upsert_header(txt, "COVER", cover_out.name) if txt else None
@@ -169,7 +327,11 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
     # Vídeo: clipe do YouTube por busca "artista título".
     if "video" in want:
         try:
-            got, got_url = download_background_video(f"ytsearch1:{artist} {title}", d)
+            # a folder of its own: a link left by an older download would be
+            # taken for the address of this one
+            work = d / "_video_work"
+            shutil.rmtree(work, ignore_errors=True)
+            got, got_url = download_background_video(video_url or f"ytsearch1:{artist} {title}", work)
             if got and Path(got).exists():
                 # download_background_video salva como "bgvideo.ext"; renomeia
                 # para o padrão do pacote e referencia no header.
@@ -183,10 +345,17 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
                 _update_json(d, "video_filename", final.name)
                 if got_url:
                     _update_json(d, "video_url", got_url)
+                # the offset belonged to another video
+                from song_audio import update_headers, update_song_json
+                if txt:
+                    update_headers(txt, {"VIDEOGAP": None})
+                update_song_json(d, {"video_gap": None})
             else:
                 result["errors"].append(t("assets.no_video"))
         except Exception as e:  # noqa: BLE001
             result["errors"].append(t("assets.failed_video", err=e))
+        finally:
+            shutil.rmtree(d / "_video_work", ignore_errors=True)
 
 
 if __name__ == "__main__":

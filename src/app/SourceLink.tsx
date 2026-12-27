@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 // The opener is only allowed to open these (capabilities/default.json); any
 // other address is shown as plain text.
 const YOUTUBE = /^https:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//;
+export const isYouTubeLink = (url: string) => YOUTUBE.test(url);
 
 /** Link the recording of a finished song came from. */
 export default function SourceLink({ url }: { url: string }) {

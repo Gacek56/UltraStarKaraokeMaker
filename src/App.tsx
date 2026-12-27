@@ -46,6 +46,8 @@ import { LANGUAGES, languageLabel, languageName, NON_LATIN_LANGS, ROMANIZABLE_LA
 import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
+import MissingDialog, { type Found } from "./app/MissingDialog";
+import { isYouTubeLink } from "./app/SourceLink";
 import AssetPanel from "./app/AssetPanel";
 import QueuePanel from "./app/QueuePanel";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
@@ -190,6 +192,7 @@ function App() {
   // Snapshot da última música gerada (input + rótulo) para "Gerar de novo"
   // sem redigitar. O input é o mesmo objeto que foi para o run_pipeline.
   const [lastGen, setLastGen] = useState<{ input: Record<string, unknown>; artist: string; title: string } | null>(null);
+  const [foundAssets, setFoundAssets] = useState<(Found & { want: string[]; songLength: number }) | null>(null);
   const [fetchingAssets, setFetchingAssets] = useState(false);
   const [assetMsg, setAssetMsg] = useState<string | null>(null);
 
@@ -1342,7 +1345,9 @@ function App() {
   }
 
   // Baixa os assets que faltam e re-analisa (para o painel refletir o que veio).
-  async function downloadMissingAssets() {
+  // mod. PL: a known link gives the video and the pictures; without one the
+  // user picks from what was found (`choice`), nothing is taken by title alone.
+  async function downloadMissingAssets(songLength: number, choice?: { video: string | null; cover: string | null }) {
     if (!analysis) return;
     const want = [
       !analysis.hasCover && "cover",
@@ -1350,12 +1355,26 @@ function App() {
       !analysis.hasVideo && "video",
     ].filter(Boolean).join(",");
     if (!want) return;
+    const sourceUrl = analysis.sourceUrl && isYouTubeLink(analysis.sourceUrl) ? analysis.sourceUrl : null;
+    const search = !sourceUrl && !choice;
+    setFoundAssets(null);
     setFetchingAssets(true);
-    setAssetMsg(t("assetDownloading"));
+    setAssetMsg(t(search ? "missingSearching" : "assetDownloading"));
     try {
+      if (search) {
+        const found = await invoke<Found>("fetch_package_assets", {
+          dir: analysis.dir, title: analysis.title, artist: analysis.artist, want, lang,
+          ytCookiesBrowser: ytCookiesBrowser || null, options: { search, duration: songLength },
+        });
+        setFoundAssets({ ...found, want: want.split(","), songLength });
+        setAssetMsg(null);
+        return;
+      }
       const r = await invoke<{ cover: string | null; bg: string | null; video: string | null; errors: string[] }>(
         "fetch_package_assets",
-        { dir: analysis.dir, title: analysis.title, artist: analysis.artist, want, lang,
+        { dir: analysis.dir, title: analysis.title, artist: analysis.artist, lang,
+          want: want.split(",").filter((w) => !choice || (w === "video" ? choice.video : w === "cover" ? choice.cover : true)).join(","),
+          options: { sourceUrl, videoUrl: choice?.video ?? null, coverUrl: choice?.cover ?? null },
           ytCookiesBrowser: ytCookiesBrowser || null },
       );
       const got = [r.cover && t("assetCover"), r.bg && t("assetBg"), r.video && t("assetVideo")].filter(Boolean);
@@ -1413,20 +1432,29 @@ function App() {
   // faltam e abre o editor de notas, inclusive para charts importados do .txt.
   if (analysis) {
     return (
+      <>
       <AssetPanel
         analysis={analysis}
         assetMsg={assetMsg}
         fetchingAssets={fetchingAssets}
         ytCookiesBrowser={ytCookiesBrowser}
-        onDownloadMissing={downloadMissingAssets}
+        onDownloadMissing={(length) => void downloadMissingAssets(length)}
         onReload={async () => {
           const a = await invoke<PackageAnalysis>("analyze_package", { dir: analysis.dir });
           setAnalysis({ ...a, dir: analysis.dir });
           setAssetMsg(null);
         }}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
-        onClose={() => { setAnalysis(null); setAssetMsg(null); }}
+        onClose={() => { setAnalysis(null); setAssetMsg(null); setFoundAssets(null); }}
       />
+      {foundAssets && (
+        <MissingDialog
+          found={foundAssets} want={foundAssets.want} songLength={foundAssets.songLength}
+          onPick={(video, cover) => void downloadMissingAssets(foundAssets.songLength, { video, cover })}
+          onClose={() => setFoundAssets(null)}
+        />
+      )}
+      </>
     );
   }
 

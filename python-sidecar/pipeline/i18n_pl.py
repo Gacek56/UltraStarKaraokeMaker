@@ -190,4 +190,6 @@ MESSAGES_PL: dict[str, str] = {
     "media.convert_failed": "Nie udało się przekonwertować {file} tak, żeby nie przekroczyć rozmiaru oryginału. Nic nie zostało zmienione.",
     "update.no_uv": "Nie znaleziono uv. Uruchom konfigurację środowiska AI.",
     "update.check_failed": "Nie udało się sprawdzić wersji. Sprawdź połączenie z internetem.",
+    "media.no_frame": "Nie udało się odczytać tej klatki wideo.",
+    "curve.no_voice": "W folderze nie ma nagrania z głosem (pliku [VOC] lub {mark}).",
 }

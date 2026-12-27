@@ -1,6 +1,6 @@
 [package]
 name = "uskmaker"
-version = "0.2.1"
+version = "0.2.2"
 description = "USKMaker - gerador de pacotes de karaokê UltraStar com IA"
 edition = "2021"
 
@@ -28,6 +28,7 @@ tauri-plugin-updater = "2"
 unicode-normalization = "0.1"
 # local date and time in the backup names (backups.rs)
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+trash = "5.4.2"
 
 # Teclado MIDI da Revisão (src/midi.rs), só no Windows: a Web MIDI do WebView2
 # depende de uma permissão que ele não sabe pedir para MIDI comum. No Linux

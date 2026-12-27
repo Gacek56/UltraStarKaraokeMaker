@@ -16,13 +16,14 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 // "Sound" section of a finished song: rebuilds only the sound file, from the
 // original kept in the folder, another file or a link. Notes are not touched.
 export default function SoundPanel({
-  dir, ytCookiesBrowser, busy, onBusy, onRebuilt,
+  dir, ytCookiesBrowser, busy, onBusy, onRebuilt, onLength,
 }: {
   dir: string;
   ytCookiesBrowser: string;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onRebuilt: () => Promise<void>;
+  onLength: (seconds: number) => void; // of the sound the game plays
 }) {
   const { t, lang } = useI18n();
   const [files, setFiles] = useState<SongAudioFile[] | null>(null);
@@ -43,6 +44,7 @@ export default function SoundPanel({
       const r = await invoke<SongAudioList>("list_song_audio", { dir, lang });
       const list = r?.files ?? [];
       setFiles(list);
+      onLength(list.find((f) => f.inGame)?.duration ?? 0);
       setSource((current) =>
         current && (current === LINK || current === OTHER || list.some((f) => f.path === current))
           ? current
@@ -55,7 +57,7 @@ export default function SoundPanel({
       setFiles([]);
       setError(String(e));
     }
-  }, [dir, lang]);
+  }, [dir, lang, onLength]);
 
   useEffect(() => {
     void load(true);

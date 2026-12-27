@@ -88,6 +88,18 @@ Changes made in this fork, by the version that introduced them.
 - **Video conversion to MP4 (H.264)** - for videos the program cannot play; never larger than the original, which is kept as `[ORG]`.
 - **Honest update of the AI tools** - shows what would change before installing, or says that everything is up to date.
 
+### Since 0.2.2
+
+- **Voice curve in the note editor** - the measured pitch of the singer glows under the notes, so a wrong note is seen at once. Another colour marks places where the measurement is uncertain.
+- **Second voice** - found on demand and drawn as a curve of its own; each voice can be hidden.
+- **Median filter** - removes single wrong pitch jumps from the curves; turned off, it shows the raw measurement.
+- **Colours of the curves** - with brightness, width, a mode for slow computers and the colour of the microphone trail.
+- **Frame from the video** - saved as the cover (a movable square) or as the background (with black bars cut off).
+- **Delete a cover, background or video** - moved to the Recycle Bin and removed from the `.txt`.
+- **Missing pictures and video from the source** - taken from the link the song was made from. When there is no link, the program shows up to five videos and covers to choose from instead of guessing.
+- **Warning about the length** - when the video is clearly longer or shorter than the song.
+- **Larger previews** that use the whole window, and full texts in the verse list of the editor.
+
 ## License
 
 MIT, Copyright (c) 2026 Walter (@prof.walterfr). See the LICENSE file.

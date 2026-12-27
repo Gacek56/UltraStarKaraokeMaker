@@ -23,7 +23,7 @@ export default function AssetPanel({
   assetMsg: string | null;
   fetchingAssets: boolean;
   ytCookiesBrowser: string;
-  onDownloadMissing: () => void;
+  onDownloadMissing: (songLength: number) => void;
   onReload: () => Promise<void>;
   onEditNotes: () => void;
   onClose: () => void;
@@ -31,6 +31,7 @@ export default function AssetPanel({
   const { t, lang } = useI18n();
   const [soundBusy, setSoundBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
+  const [songLength, setSongLength] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const busy = soundBusy || mediaBusy || fetchingAssets;
@@ -55,14 +56,17 @@ export default function AssetPanel({
             {analysis.sourceUrl && <SourceLink url={analysis.sourceUrl} />}
           </p>
         </div>
+        <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
+          {t("resultOpenFolder")}
+        </button>
         {missing.length > 0 && (
-          <button className="submit-button compact" onClick={() => { setNotice(null); onDownloadMissing(); }} disabled={busy}>
+          <button className="submit-button compact" onClick={() => { setNotice(null); onDownloadMissing(songLength); }} disabled={busy}>
             {fetchingAssets ? t("assetDownloading") : t("assetDownloadMissing", { list: missing.join(", ") })}
           </button>
         )}
       </header>
 
-      <MediaTiles analysis={analysis} busy={busy} onBusy={setMediaBusy} onChanged={onReload} onNotice={setNotice} />
+      <MediaTiles analysis={analysis} busy={busy} songLength={songLength} onBusy={setMediaBusy} onChanged={onReload} onNotice={setNotice} />
       {shown && (
         <p className={`asset-notice ${"error" in shown && shown.error ? "err" : ""}`} role="status">{shown.text}</p>
       )}
@@ -73,14 +77,12 @@ export default function AssetPanel({
         busy={fetchingAssets || mediaBusy}
         onBusy={setSoundBusy}
         onRebuilt={onReload}
+        onLength={setSongLength}
       />
 
       <div className="asset-actions">
         <button className="submit-button compact" onClick={onEditNotes} disabled={busy}>
           {t("assetEditNotes")}
-        </button>
-        <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
-          {t("resultOpenFolder")}
         </button>
         <button className="secondary" onClick={onClose} disabled={soundBusy || mediaBusy}>
           {t("aboutClose")}

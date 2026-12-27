@@ -178,3 +178,51 @@ def test_wrong_files_are_refused(tmp_path, capsys):
     assert "JPG lub PNG" in run(capsys, "set", "--dir", d, "--kind", "background", "--source", bad)[0]["error"]
     assert "nie jest wideo" in run(capsys, "set", "--dir", d, "--kind", "video", "--source", bad)[0]["error"]
     assert {p.name: p.read_bytes() for p in d.iterdir()} == before
+
+
+# --------------------------------------------------------- 0.2.2: frames, delete
+
+def test_unset_video_takes_its_link_and_offset(tmp_path, capsys):
+    d = make(tmp_path, "v.mp4")
+    before = (d / "A - T.txt").read_bytes()
+    r, _ = run(capsys, "unset", "--dir", d, "--kind", "video")
+    assert r == {"kind": "video"}
+    after = (d / "A - T.txt").read_bytes()
+    assert b"VIDEO" not in after
+    # everything else stays exactly as it was
+    assert after == b"".join(x for x in before.splitlines(True) if not x.startswith(b"#VIDEO"))
+    data = json.loads((d / "song_data.json").read_text())
+    assert not any(data.get(k) for k in ("video_filename", "video_gap", "video_url"))
+
+
+def test_frames_step_one_by_one(tmp_path, capsys):
+    from PIL import Image
+    d = make(tmp_path, "v.mp4")
+    clip(d / "v.mp4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+    r, _ = run(capsys, "frame", "--dir", d, "--kind", "cover", "--time", "2.01", "--bars")
+    assert (r["width"], r["height"], r["bars"]) == (320, 180, [0, 0, 0, 0])
+    assert abs(r["time"] - 2.0) < 0.001
+    first = Image.open(r["file"]).tobytes()
+    r2, _ = run(capsys, "frame", "--dir", d, "--kind", "cover", "--time", r["time"], "--step", "1")
+    assert abs(r2["time"] - 2.04) < 0.001
+    assert Image.open(r2["file"]).tobytes() != first
+    r3, _ = run(capsys, "frame", "--dir", d, "--kind", "cover", "--time", r2["time"], "--step", "-1")
+    assert r3["time"] == r["time"] and Image.open(r3["file"]).tobytes() == first
+    end, _ = run(capsys, "frame", "--dir", d, "--kind", "cover", "--time", "99", "--step", "1")
+    assert "time" in end or "error" in end
+
+
+def test_black_bars_and_saving(tmp_path, capsys):
+    from PIL import Image
+    d = make(tmp_path, "v.mp4")
+    ff("-f", "lavfi", "-i", "testsrc2=s=480x360:r=25:d=4", "-vf", "pad=640:360:80:0", "-pix_fmt", "yuv420p", d / "v.mp4")
+    r, _ = run(capsys, "frame", "--dir", d, "--kind", "background", "--time", "1", "--bars")
+    left, top, right, bottom = r["bars"]
+    assert abs(left - 0.125) < 0.01 and abs(right - 0.125) < 0.01 and top == bottom == 0
+    s, _ = run(capsys, "save-frame", "--dir", d, "--kind", "background", "--time", r["time"], "--crop", "80,0,480,360")
+    assert Image.open(d / s["file"]).size == (480, 360)
+    assert f"#BACKGROUND:{s['file']}" in (d / "A - T.txt").read_text(encoding="utf-8")
+    c, _ = run(capsys, "save-frame", "--dir", d, "--kind", "cover", "--time", r["time"], "--crop", "100,0,300,300")
+    assert Image.open(d / c["file"]).size == (300, 300) and c["previous"] is None
+    again, _ = run(capsys, "save-frame", "--dir", d, "--kind", "cover", "--time", "2", "--crop", "0,0,360,360")
+    assert Image.open(d / again["previous"]).size == (300, 300)

@@ -1511,6 +1511,13 @@ def run_pipeline(
     song.write_json(str(json_path))
     console.print(t("main.json_ok", path=json_path))
 
+    # mod. PL: the measured line of the voice, drawn under the notes in the editor
+    try:
+        import voice_curve
+        voice_curve.write(out_path, {"main": voice_curve.measure(stems.vocals, transpose)}, None)
+    except Exception as e:
+        debug_log(f"Falha na curva da voz (ignorada): {e}")
+
     # Backtrack: o áudio do pacote vira o INSTRUMENTAL (sem voz-guia) - karaokê
     # puro. O instrumental já foi separado na Etapa 2; aqui só escolhemos a
     # fonte. Alinhamento/pitch usam o VOCAL e não são afetados. A qualidade é a

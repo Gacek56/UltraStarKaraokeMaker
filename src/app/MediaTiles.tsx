@@ -1,13 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
 import { APP_SHORT_NAME } from "./appName";
+import FrameDialog from "./FrameDialog";
+import { formatLength, lengthDifference, lengthDiffers } from "./length";
 import type { PackageAnalysis } from "./types";
 
 type Kind = "cover" | "background" | "video";
 const LABEL = { cover: "assetCover", background: "assetBg", video: "assetVideo" } as const;
+const DELETE_ASK = { cover: "deleteCoverAsk", background: "deleteBgAsk", video: "deleteVideoAsk" } as const;
 const IMAGE_EXTS = ["jpg", "jpeg", "png"];
 const VIDEO_EXTS = ["mp4", "m4v", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "wmv", "flv", "divx"];
 const CANCELLED_MSG = "__CANCELADO__"; // main.rs
@@ -23,10 +26,11 @@ export interface Notice {
 // Cover, background and video of a finished song: preview (or a crossed-out
 // empty box), enlarging, the user's own file and the video conversion.
 export default function MediaTiles({
-  analysis, busy, onBusy, onChanged, onNotice,
+  analysis, busy, songLength, onBusy, onChanged, onNotice,
 }: {
   analysis: PackageAnalysis & { dir: string };
   busy: boolean;
+  songLength: number; // seconds; 0 = not known
   onBusy: (busy: boolean) => void;
   onChanged: () => Promise<void>;
   onNotice: (n: Notice | null) => void;
@@ -37,6 +41,10 @@ export default function MediaTiles({
   const [version, setVersion] = useState(0);
   const [zoom, setZoom] = useState<{ src: string; label: string } | null>(null);
   const [unplayable, setUnplayable] = useState<string | null>(null);
+  const [videoLength, setVideoLength] = useState<{ src: string; seconds: number } | null>(null);
+  const [question, setQuestion] = useState<{ text: string; ok: string; answer: (yes: boolean) => void } | null>(null);
+  const [frameAt, setFrameAt] = useState<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
@@ -82,6 +90,29 @@ export default function MediaTiles({
     }
   }
 
+  // Own window instead of the system one: here "Cancel" is the default button.
+  const confirm = (text: string, ok: string) => new Promise<boolean>((answer) =>
+    setQuestion({ text, ok, answer: (yes) => { setQuestion(null); answer(yes); } }));
+
+  async function remove(kind: Kind, path: string) {
+    if (!(await confirm(t(DELETE_ASK[kind]), t("mediaDelete")))) return;
+    onBusy(true);
+    try {
+      const args = { dir, kind, file: fileName(path), lang };
+      let r = await invoke<{ needsPermanent?: boolean }>("delete_song_media", { ...args, permanent: false });
+      if (r?.needsPermanent) {
+        const sure = await confirm(t("deletePermanentAsk", { file: fileName(path) }), t("deletePermanent"));
+        if (!sure) return;
+        r = await invoke("delete_song_media", { ...args, permanent: true });
+        await changed(t("mediaDeletedForGood", { file: fileName(path) }));
+      } else await changed(t("mediaDeleted", { file: fileName(path) }));
+    } catch (e) {
+      failed(e);
+    } finally {
+      onBusy(false);
+    }
+  }
+
   async function convert(allowLoss = false): Promise<void> {
     onBusy(true);
     onNotice(null);
@@ -108,6 +139,15 @@ export default function MediaTiles({
     }
   }
 
+  const videoSrc = analysis.videoPath ? srcOf(analysis.videoPath) : null;
+  const seconds = videoLength && videoLength.src === videoSrc ? videoLength.seconds : 0;
+  const previewed = seconds > 0 && unplayable !== videoSrc && progress === null;
+  const difference = lengthDifference(seconds, songLength);
+  const lengthNote = lengthDiffers(seconds, songLength) ? {
+    text: t(difference > 0 ? "lengthLonger" : "lengthShorter", { n: formatLength(Math.abs(difference)) }),
+    hint: t("lengthHint", { video: formatLength(seconds), song: formatLength(songLength) }),
+  } : null;
+
   const tile = (kind: Kind, path: string | null, content: (path: string) => ReactNode) => (
     <figure className={`media-tile ${kind}`}>
       <figcaption>
@@ -115,6 +155,16 @@ export default function MediaTiles({
         <button className="mini-button" disabled={busy} title={path ? fileName(path) : undefined} onClick={() => void pick(kind, !!path)}>
           {t("mediaPick")}
         </button>
+        {kind === "video" && path && (
+          <button className="mini-button" disabled={busy || !previewed} title={previewed ? t("frameHint") : t("frameNeedsPreview")}
+                  onClick={() => { videoRef.current?.pause(); setFrameAt(videoRef.current?.currentTime ?? 0); }}>
+            {t("frameButton")}
+          </button>
+        )}
+        {path && (
+          <button className="mini-button" disabled={busy} onClick={() => void remove(kind, path)}>{t("mediaDelete")}</button>
+        )}
+        {kind === "video" && lengthNote && <span className="length-warning" title={lengthNote.hint}>⚠ {lengthNote.text}</span>}
       </figcaption>
       <div className={path ? "media-box" : "media-box empty"}>
         {path ? content(path) : <span className="media-missing">{t("mediaMissing")}</span>}
@@ -161,11 +211,14 @@ export default function MediaTiles({
     }
     return (
       <video
-        key={src} src={src} controls preload="metadata" disablePictureInPicture
+        ref={videoRef} key={src} src={src} controls preload="metadata" disablePictureInPicture
         controlsList="nodownload noremoteplayback noplaybackrate"
         onError={() => setUnplayable(src)}
         // sound without a picture: the window has no decoder for this video
-        onLoadedMetadata={(e) => e.currentTarget.videoWidth === 0 && setUnplayable(src)}
+        onLoadedMetadata={(e) => {
+          if (e.currentTarget.videoWidth === 0) setUnplayable(src);
+          else if (Number.isFinite(e.currentTarget.duration)) setVideoLength({ src, seconds: e.currentTarget.duration });
+        }}
       />
     );
   };
@@ -177,6 +230,24 @@ export default function MediaTiles({
         {tile("background", analysis.bgPath, picture(t("assetBg")))}
         {tile("video", analysis.videoPath, video)}
       </div>
+      {question && (
+        <div className="mod-overlay" role="alertdialog" aria-modal="true" aria-label={question.ok}
+             onKeyDown={(e) => e.key === "Escape" && question.answer(false)}>
+          <div className="mod-dialog ask-dialog">
+            <p>{question.text}</p>
+            <div className="mod-actions">
+              <button className="secondary danger" onClick={() => question.answer(true)}>{question.ok}</button>
+              <button className="submit-button compact" autoFocus onClick={() => question.answer(false)}>{t("cancel")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {frameAt !== null && (
+        <FrameDialog
+          analysis={analysis} start={frameAt} onClose={() => setFrameAt(null)}
+          onSaved={async () => { await onChanged(); setVersion((v) => v + 1); }}
+        />
+      )}
       {zoom && (
         <div className="media-lightbox" role="dialog" aria-label={zoom.label} onClick={() => setZoom(null)}>
           <div>

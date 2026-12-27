@@ -113,9 +113,16 @@ Changes made in this fork, by the version that introduced them.
 
 ### Since 0.4.0
 
-- **Test songs in UltraStar Deluxe** - the game (installed or portable) is found automatically or chosen by hand, and started with the songs of the output folder only; from the song window or the note editor with that one song. It runs from a test folder of its own (links to the installation, a copy of your settings), so the installation, your song folders and your scores stay untouched.
+- **Test songs in UltraStar Deluxe** - see 0.4.1, which replaced the first form of it.
 - **Text encoding** - finds song files in which the game shows wrong characters (CP1250, ISO-8859-2, CP852, CP1252, CP1251, UTF-16, a wrong `#ENCODING` tag or a needless mark at the start) and converts them to UTF-8. With a preview before and after, uncertain files left for you to decide, backups that can be restored file by file, optional removal of header fields the game does not use, and scores and playlists that follow the corrected names. The backups are compatible with the file encoding tool of [our UltraStar Deluxe](https://github.com/Gacek56/USDX/tree/file-encoding-tool).
 - **Clearer checking of notes** - three colours: blue is fine, red and orange have to be checked, green was checked by you and is never marked again. Every verse shows its state in the list, a click on a note tells in words why it is marked, one counter leads to the next verse, a confirmation can be taken back, and "Confirm all" confirms the whole song (or one voice of a duet).
+
+### Since 0.4.1
+
+- **Test a song in UltraStar Deluxe with one click** - "Test" starts the installed (or portable) game where it is, with its own parameter `-song`: the song starts at once and the game closes afterwards. In the queue, the list of songs, the song window, the note editor (after saving) and after generating. Needs UltraStar Deluxe 2026.12.1 or later. The copy of the game that 0.4.0 made is removed; your installation is not touched.
+- **List of your songs** - next to the queue there is a tab with every song of the output folder: search by title or artist while typing (accents do not matter), test, edit, open the song window or its folder, or move the song to the recycle bin.
+- **Sections of the main window can be closed** - UltraStar Deluxe, package, options and the queue; a closed one shows a short summary, and the choice is remembered.
+- **Audio/video source of a score in one row**, with an explanation why the recording needs vocals.
 
 ## License
 

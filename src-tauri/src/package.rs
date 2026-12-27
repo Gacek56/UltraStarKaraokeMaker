@@ -293,6 +293,49 @@ fn chart_txts(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The .txt the game reads for the song of this folder (mod. PL).
+pub fn chart_of(dir: &Path) -> Option<PathBuf> {
+    let song = Song::from_json_file(&dir.join("song_data.json")).ok();
+    let known = song.map(|s| {
+        let base = sanitize_path_component(&format!("{} - {}", s.artist, s.title));
+        chart_txt_path(dir, &base, s.source_txt.as_deref())
+    });
+    known.filter(|p| p.is_file()).or_else(|| first_chart_txt(dir))
+}
+
+/// Moves the folder of a song inside `root` to the recycle bin (mod. PL).
+/// Where there is none (a network drive) nothing happens and
+/// {"needsPermanent": true} comes back, so the window can ask again.
+#[tauri::command]
+pub async fn delete_song_folder(root: String, dir: String, permanent: bool, lang: String) -> Result<serde_json::Value, String> {
+    let failed = |e: String| tr(&lang, "delete_file").replace("{path}", &dir).replace("{err}", &e);
+    let path = PathBuf::from(&dir);
+    if !is_song_inside(Path::new(&root), &path) {
+        return Err(tr(&lang, "not_a_song").replace("{path}", &dir));
+    }
+    if permanent {
+        std::fs::remove_dir_all(&path).map_err(|e| failed(e.to_string()))?;
+        return Ok(serde_json::json!({}));
+    }
+    let target = path.clone();
+    // its own thread: on Windows the recycle bin needs COM set up its way
+    let done = tokio::task::spawn_blocking(move || trash::delete(&target)).await;
+    if matches!(done, Ok(Ok(()))) || !path.exists() {
+        return Ok(serde_json::json!({}));
+    }
+    // a file that is open somewhere is not "no recycle bin"
+    if let Some(chart) = chart_of(&path) {
+        std::fs::OpenOptions::new().write(true).open(chart).map_err(|e| failed(e.to_string()))?;
+    }
+    Ok(serde_json::json!({ "needsPermanent": true }))
+}
+
+/// Only a folder with a song in it, strictly below `root`, may be deleted.
+fn is_song_inside(root: &Path, dir: &Path) -> bool {
+    let (Ok(root), Ok(real)) = (root.canonicalize(), dir.canonicalize()) else { return false };
+    real != root && real.starts_with(&root) && analyze_package(dir.to_string_lossy().to_string()).found
+}
+
 fn first_chart_txt(dir: &Path) -> Option<PathBuf> {
     chart_txts(dir).into_iter().next()
 }
@@ -882,5 +925,33 @@ mod imported_chart_tests {
         save_song(d, song, "pt".into(), false).unwrap();
         assert_eq!(std::fs::read_to_string(&vizinho).unwrap(), "intacto");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod song_folder_tests {
+    use super::*;
+
+    #[test]
+    fn the_chart_and_what_may_be_deleted() {
+        let root = std::env::temp_dir().join(format!("uskmaker_songs_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let song = root.join("out").join("Ola - Łąka");
+        std::fs::create_dir_all(&song).unwrap();
+        std::fs::create_dir_all(root.join("out").join("empty")).unwrap();
+        std::fs::write(song.join("_notes.txt"), "#BPM:1\n").unwrap();
+        std::fs::write(song.join("readme.txt"), "text").unwrap();
+        assert_eq!(chart_of(&song), None);
+        std::fs::write(song.join("Ola - Laka.txt"), "#TITLE:Łąka\n#ARTIST:Ola\n#BPM:300\n: 0 1 2 la\nE\n").unwrap();
+        assert_eq!(chart_of(&song), Some(song.join("Ola - Laka.txt")));
+
+        let out = root.join("out");
+        assert!(is_song_inside(&out, &song));
+        assert!(!is_song_inside(&out, &out) && !is_song_inside(&out, &out.join("empty")));
+        assert!(!is_song_inside(&song, &song) && !is_song_inside(&out.join("empty"), &song));
+        assert!(!is_song_inside(&out, &out.join("..")) && !is_song_inside(&out, &out.join("none")));
+        let songs = scan_library(out.to_string_lossy().to_string());
+        assert_eq!(songs.iter().map(|s| (s.artist.as_str(), s.title.as_str())).collect::<Vec<_>>(), [("Ola", "Łąka")]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

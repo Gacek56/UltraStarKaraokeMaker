@@ -1,27 +1,18 @@
-//! UltraStar Deluxe (mod. PL): finding the game, and running it so that it
-//! shows only the songs of one folder.
+//! UltraStar Deluxe (mod. PL): finding the game, and testing one song in it.
 //!
-//! `-SongPath` ADDS a folder to the ones the game knows: `songs` next to its
-//! program and `SongDirN` of its config.ini. So it is started from a folder of
-//! its own (`%LOCALAPPDATA%\USKMaker\ultrastar`): a copy of the program and its
-//! libraries, links to the themes, sounds and so on of the installation, and
-//! the user's config.ini without the song folders. The installation is only
-//! read; scores of the tests stay in this folder.
+//! The installed program is started where it is (graphics drivers keep their
+//! settings by its path) with `-song <file>`: it sings this song and ends.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::SystemTime;
 
 use serde_json::json;
 
-use crate::{platform, tr};
+use crate::{package, platform, tr};
 
 const EXE: &str = "ultrastardx.exe";
-/// The game writes here, so these are never links into the installation.
-const OWN_DIRS: &[&str] = &["songs", "playlists", "screenshots", "recordings", "songs_encoding_backup"];
-/// Not needed to run the game (or replaced by our own).
-const SKIPPED: &[&str] = &["exe", "db", "db-journal", "log", "txt", "pdf", "pdb", "dbg", "bak", "zip", "7z", "msi", "lnk", "url"];
-const MARKER: &str = "uskmaker.json";
+/// From its help text; the option exists since 2026.12.1.
+const SONG_OPTION: &[u8] = b"Sing only the given song file";
 
 fn ext(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
@@ -35,12 +26,6 @@ fn low_name(p: &Path) -> String {
 fn is_game(exe: &Path) -> bool {
     let Some(dir) = exe.parent() else { return false };
     exe.is_file() && dir.join("themes").is_dir() && dir.join("languages").is_dir()
-}
-
-fn stamp(p: &Path) -> Option<(u64, u64)> {
-    let m = std::fs::metadata(p).ok()?;
-    let t = m.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
-    Some((m.len(), t))
 }
 
 // ------------------------------------------------------------ places of the game
@@ -89,141 +74,10 @@ fn read_text(p: &Path) -> String {
     std::fs::read(p).map(|b| String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string()).unwrap_or_default()
 }
 
-/// The user's settings for our copy: without his song folders and without the
-/// tabs (by folder every song would get a tab of its own).
-fn test_config(config: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let mut now = String::new();
-    let mut tabs = false;
-    for line in config.lines() {
-        if let Some(s) = section(line) {
-            if now == "game" && !tabs {
-                out.push("Tabs=Off".into());
-                tabs = true;
-            }
-            now = s;
-        } else if let Some((k, _)) = ini_line(line) {
-            let k = k.to_lowercase();
-            if now == "directories" && k.starts_with("songdir") {
-                continue;
-            }
-            if now == "game" && k == "tabs" {
-                out.push("Tabs=Off".into());
-                tabs = true;
-                continue;
-            }
-        }
-        out.push(line.to_string());
-    }
-    if !tabs {
-        if now != "game" {
-            out.push("[Game]".into());
-        }
-        out.push("Tabs=Off".into());
-    }
-    out.join("\r\n") + "\r\n"
-}
+// ------------------------------------------------------------------ testing a song
 
-// ------------------------------------------------------------- the folder for tests
-
-#[cfg(windows)]
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
-    junction::create(target, link)
-}
-
-#[cfg(not(windows))]
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(windows)]
-fn linked_to(p: &Path) -> Option<PathBuf> {
-    // the library does not know a link whose folder is gone (game removed)
-    let broken = std::fs::symlink_metadata(p).is_ok() && std::fs::metadata(p).is_err();
-    junction::get_target(p).ok().or_else(|| broken.then(PathBuf::new))
-}
-
-#[cfg(not(windows))]
-fn linked_to(p: &Path) -> Option<PathBuf> {
-    std::fs::read_link(p).ok()
-}
-
-/// Removes the link itself, never what is behind it.
-fn unlink_dir(p: &Path) -> std::io::Result<()> {
-    if cfg!(windows) {
-        std::fs::remove_dir(p)
-    } else {
-        std::fs::remove_file(p)
-    }
-}
-
-/// Makes `home` ready to run `exe`. Returns the program to start.
-fn prepare(exe: &Path, home: &Path, user: &Path) -> std::io::Result<PathBuf> {
-    let game = exe.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
-    std::fs::create_dir_all(home)?;
-    let marker = home.join(MARKER);
-    let old: serde_json::Value = serde_json::from_str(&read_text(&marker)).unwrap_or_default();
-    let exe_text = exe.to_string_lossy().to_string();
-    let same_game = old["exe"] == exe_text.as_str();
-
-    let mut files: Vec<PathBuf> = Vec::new();
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for e in std::fs::read_dir(game)? {
-        let p = e?.path();
-        let name = low_name(&p);
-        if p.is_dir() {
-            if !OWN_DIRS.contains(&name.as_str()) && !name.starts_with('.') {
-                dirs.push(p);
-            }
-        } else if p == exe || (!SKIPPED.contains(&ext(&p).as_str()) && name != "config.ini" && name != MARKER) {
-            files.push(p);
-        }
-    }
-
-    // what does not belong to this game any more; own folders stay
-    for e in std::fs::read_dir(home)? {
-        let p = e?.path();
-        let name = low_name(&p);
-        if let Some(target) = linked_to(&p) {
-            if !dirs.iter().any(|d| *d == target) {
-                unlink_dir(&p)?;
-            }
-        } else if p.is_file() && ["dll", "exe"].contains(&ext(&p).as_str()) && !files.iter().any(|f| low_name(f) == name) {
-            std::fs::remove_file(&p)?;
-        }
-    }
-
-    for d in &dirs {
-        let link = home.join(d.file_name().unwrap_or_default());
-        if linked_to(&link).is_some() {
-            continue;
-        }
-        if link.is_dir() {
-            continue; // made by the game itself (e.g. covers): its own then
-        }
-        link_dir(d, &link)?;
-    }
-    let mut copies = serde_json::Map::new();
-    for f in &files {
-        let name = f.file_name().unwrap_or_default();
-        let to = home.join(name);
-        let key = name.to_string_lossy().to_string();
-        let now = json!(stamp(f));
-        if !same_game || old["files"][&key] != now || !to.is_file() {
-            std::fs::copy(f, &to)?;
-        }
-        copies.insert(key, now);
-    }
-
-    // settings changed in the tests stay until the user changes his own
-    let source = user.join("config.ini");
-    let config = home.join("config.ini");
-    let config_stamp = json!([source.to_string_lossy(), stamp(&source)]);
-    let text = if same_game && old["config"] == config_stamp && config.is_file() { read_text(&config) } else { read_text(&source) };
-    std::fs::write(&config, test_config(&text))?;
-    std::fs::create_dir_all(home.join("songs"))?;
-    std::fs::write(&marker, json!({ "exe": exe_text, "files": copies, "config": config_stamp }).to_string())?;
-    Ok(home.join(exe.file_name().unwrap_or_default()))
+fn knows_song_option(exe: &Path) -> bool {
+    std::fs::read(exe).is_ok_and(|b| b.windows(SONG_OPTION.len()).any(|w| w == SONG_OPTION))
 }
 
 fn is_running(exe: &Path) -> bool {
@@ -237,41 +91,31 @@ fn is_running(exe: &Path) -> bool {
     cmd.output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&name.to_lowercase()))
 }
 
-/// Starts the game with the songs of `folder` only. The answer:
-/// {"started"}, {"running"} (close it first, songs are read at the start) or
-/// {"notReady": reason}: the folder for tests could not be made; with `plain`
-/// the installed game is started instead, with all its songs.
+/// Sings the song of the folder `dir` in the game. The answer: {"started"},
+/// {"running"} (close it first) or {"old"}: the game does not know `-song`;
+/// with `plain` it is then started with its library and this song added.
 #[tauri::command]
-pub async fn run_ultrastar(exe: String, folder: String, plain: bool, lang: String) -> Result<serde_json::Value, String> {
+pub async fn test_song(exe: String, dir: String, plain: bool, lang: String) -> Result<serde_json::Value, String> {
     let exe = PathBuf::from(exe);
     if !is_game(&exe) {
         return Err(tr(&lang, "us_not_game").replace("{path}", &exe.to_string_lossy()));
     }
-    if !Path::new(&folder).is_dir() {
-        return Err(tr(&lang, "us_no_folder").replace("{path}", &folder));
-    }
+    let song = package::chart_of(Path::new(&dir)).ok_or_else(|| tr(&lang, "us_no_song").replace("{path}", &dir))?;
     let failed = |e: std::io::Error| tr(&lang, "us_start").replace("{err}", &e.to_string());
     let work = tokio::task::spawn_blocking(move || {
         if is_running(&exe) {
             return Ok(json!({ "running": true }));
         }
-        let start = if plain {
-            exe.clone()
+        let mut cmd = Command::new(&exe);
+        if plain {
+            // no "\" at the end: with quotes it would hide the closing one
+            cmd.arg("-SongPath").arg(dir.trim_end_matches(['\\', '/']));
+        } else if knows_song_option(&exe) {
+            cmd.arg("-song").arg(&song);
         } else {
-            let home = platform::data_dir().map(|d| d.join("ultrastar"));
-            let made = match home {
-                Some(home) => prepare(&exe, &home, &user_dir(&exe, appdata())),
-                None => Err(std::io::Error::other("LOCALAPPDATA")),
-            };
-            match made {
-                Ok(p) => p,
-                Err(e) => return Ok(json!({ "notReady": e.to_string() })),
-            }
-        };
-        let mut cmd = Command::new(&start);
-        // no "\" at the end: with quotes it would hide the closing one
-        cmd.arg("-SongPath").arg(folder.trim_end_matches(['\\', '/']));
-        cmd.current_dir(start.parent().unwrap_or(Path::new(".")));
+            return Ok(json!({ "old": true }));
+        }
+        cmd.current_dir(exe.parent().unwrap_or(Path::new(".")));
         cmd.spawn()?;
         Ok(json!({ "started": true }))
     });
@@ -279,6 +123,41 @@ pub async fn run_ultrastar(exe: String, folder: String, plain: bool, lang: Strin
         Ok(r) => r.map_err(failed),
         Err(e) => Err(failed(std::io::Error::other(e))),
     }
+}
+
+/// 0.4.0 made a copy of the game with links to the installation; it is not
+/// used any more. The links go first, so nothing behind them is touched.
+pub fn remove_old_copy(home: &Path) -> std::io::Result<()> {
+    if !home.join("uskmaker.json").is_file() {
+        return Ok(()); // not made by us, or already gone
+    }
+    for e in std::fs::read_dir(home)? {
+        let p = e?.path();
+        let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+        if m.file_type().is_symlink() || is_junction(&m) {
+            if cfg!(windows) {
+                std::fs::remove_dir(&p)?;
+            } else {
+                std::fs::remove_file(&p)?;
+            }
+        }
+    }
+    let songs = home.join("songs");
+    if std::fs::read_dir(&songs).is_ok_and(|mut d| d.next().is_some()) {
+        return Ok(()); // the user has put something there
+    }
+    std::fs::remove_dir_all(home)
+}
+
+#[cfg(windows)]
+fn is_junction(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
+}
+
+#[cfg(not(windows))]
+fn is_junction(_: &std::fs::Metadata) -> bool {
+    false
 }
 
 /// Folders of the chosen game for "Text encoding".
@@ -453,66 +332,59 @@ mod tests {
     }
 
     #[test]
-    fn config_for_the_tests() {
-        let made = test_config("[Game]\nLanguage=Polish\nTabs=On\n[Directories]\nSongDir1=D:\\Songs\n[Sound]\nX=1\n");
-        assert_eq!(made, "[Game]\r\nLanguage=Polish\r\nTabs=Off\r\n[Directories]\r\n[Sound]\r\nX=1\r\n");
-        assert_eq!(test_config(""), "[Game]\r\nTabs=Off\r\n");
-        assert_eq!(test_config("[Game]\nA=1\n[Sound]\nX=1"), "[Game]\r\nA=1\r\nTabs=Off\r\n[Sound]\r\nX=1\r\n");
-        assert_eq!(test_config(&made), made);
-    }
-
-    #[test]
     fn song_folders_of_the_config() {
         let dirs = song_dirs_of("[Sound]\nSongDir1=no\n[Directories]\nSongDir1=D:\\Songs\nSongDir2= \nSongDir3=E:\\Inne = b\n");
         assert_eq!(dirs, [PathBuf::from("D:\\Songs"), PathBuf::from("E:\\Inne = b")]);
     }
 
+    #[cfg(windows)]
+    fn link_dir(target: &Path, link: &Path) {
+        // the same kind of link as version 0.4.0 made
+        let ok = Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).status().unwrap().success();
+        assert!(ok);
+    }
+
+    #[cfg(not(windows))]
+    fn link_dir(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
     #[test]
-    fn the_folder_for_tests_leaves_the_game_alone() {
-        let base = temp("home");
+    fn the_old_copy_goes_and_the_game_stays() {
+        let base = temp("copy");
         let (g, home) = (base.join("game"), base.join("home"));
-        let exe = game(&g);
-        assert!(is_game(&exe));
-        let start = prepare(&exe, &home, &g).unwrap();
-        assert_eq!(std::fs::read_to_string(&start).unwrap(), "program 1");
-        assert!(home.join("themes/Modern.ini").is_file() && home.join("SDL2.dll").is_file());
-        // nothing of the user's songs, scores and playlists
-        assert_eq!(std::fs::read_dir(home.join("songs")).unwrap().count(), 0);
-        assert!(!home.join("playlists").exists() && !home.join("Ultrastar.db").exists() && !home.join("Uninstall.exe").exists());
-        assert!(!read_text(&home.join("config.ini")).contains("SongDir"));
-
-        // settings of the tests stay, an updated game is copied again
-        write(home.join("config.ini"), "[Game]\r\nLanguage=English\r\nTabs=On\r\n[Directories]\r\nSongDir1= \r\n");
+        game(&g);
+        for d in ["themes", "languages", "sounds", "covers"] {
+            std::fs::create_dir_all(&home).unwrap();
+            link_dir(&g.join(d), &home.join(d));
+        }
+        // a link to a folder that is gone
+        std::fs::create_dir_all(base.join("gone")).unwrap();
+        link_dir(&base.join("gone"), &home.join("webs"));
+        std::fs::remove_dir(base.join("gone")).unwrap();
+        write(home.join(EXE), "copy");
         write(home.join("Ultrastar.db"), "test scores");
-        write(g.join(EXE), "program 22");
-        std::fs::remove_dir_all(g.join("covers")).unwrap();
-        prepare(&exe, &home, &g).unwrap();
-        assert_eq!(std::fs::read_to_string(&start).unwrap(), "program 22");
-        assert_eq!(read_text(&home.join("config.ini")), "[Game]\r\nLanguage=English\r\nTabs=Off\r\n[Directories]\r\n");
-        assert_eq!(std::fs::read_to_string(home.join("Ultrastar.db")).unwrap(), "test scores");
-        assert!(std::fs::symlink_metadata(home.join("covers")).is_err());
-
-        // another game
-        let other = game(&base.join("other"));
-        write(base.join("other/new.dll"), "x");
-        std::fs::remove_file(base.join("other/SDL2.dll")).unwrap();
-        prepare(&other, &home, &base.join("other")).unwrap();
-        assert_eq!(linked_to(&home.join("themes")).unwrap(), base.join("other/themes"));
-        assert!(home.join("new.dll").is_file() && !home.join("SDL2.dll").exists());
-        assert!(read_text(&home.join("config.ini")).contains("Polish"));
-
-        // the first one is still complete
-        for f in ["themes/Modern.ini", "languages/English.ini", "sounds/a.mp3", "songs/A/a.txt", "playlists/p.upl", "SDL2.dll", "Ultrastar.db"] {
+        std::fs::create_dir_all(home.join("songs")).unwrap();
+        remove_old_copy(&home).unwrap();
+        assert!(home.join(EXE).is_file(), "without the marker it is not ours");
+        write(home.join("uskmaker.json"), "{}");
+        remove_old_copy(&home).unwrap();
+        assert!(!home.exists());
+        remove_old_copy(&home).unwrap();
+        for f in ["themes/Modern.ini", "languages/English.ini", "sounds/a.mp3", "covers/x.jpg", "songs/A/a.txt", "SDL2.dll", "Ultrastar.db"] {
             assert!(g.join(f).is_file(), "{f}");
         }
-        assert!(read_text(&g.join("config.ini")).contains("SongDir1=D:\\Songs"));
-
-        // the game used last was uninstalled
-        std::fs::remove_dir_all(base.join("other")).unwrap();
-        prepare(&exe, &home, &g).unwrap();
-        assert!(home.join("themes/Modern.ini").is_file() && home.join("covers").symlink_metadata().is_err());
         std::fs::remove_dir_all(&base).unwrap();
-        assert!(!base.exists());
+    }
+
+    #[test]
+    fn the_song_option_is_recognised() {
+        let base = temp("option");
+        write(base.join("old.exe"), "abc check-songs : Fully validate");
+        write(base.join("new.exe"), "abc \0\u{1} : Sing only the given song file, then exit\0xyz");
+        assert!(knows_song_option(&base.join("new.exe")) && !knows_song_option(&base.join("old.exe")));
+        assert!(!knows_song_option(&base.join("none.exe")));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

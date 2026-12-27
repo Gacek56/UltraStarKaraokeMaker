@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
@@ -21,12 +21,14 @@ interface Info { title: string; author: string; tempo: number | null; voices: Sc
 const short = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The third source of a new song: a score, with or without a recording. */
-export default function ScoreSource({ form, onChange, language, disabled, onRead }: {
+export default function ScoreSource({ form, onChange, language, disabled, onRead, field }: {
   form: ScoreForm;
   onChange: (f: ScoreForm) => void;
   language: string;
   disabled: boolean;
   onRead: (r: { title: string; author: string; lyrics: string; newScore: boolean }) => void;
+  /** the link or the file, next to the choice of the source */
+  field: ReactNode;
 }) {
   const { t, lang } = useI18n();
   const nameOf = useVoiceName();
@@ -68,34 +70,33 @@ export default function ScoreSource({ form, onChange, language, disabled, onRead
         </button>
       </div>
       {error && <p className="field-hint warn" role="alert">{error}</p>}
-      <div className="score-row">
-        {form.voices.length > 1 && (
-          <>
-            <label>{t("scoreSingFirst")}
-              <select value={form.voice} disabled={disabled} onChange={(e) => onChange({ ...form, voice: e.target.value, second: form.second === e.target.value ? "" : form.second })}>
-                {form.voices.map((v) => <option key={v.id} value={v.id}>{nameOf(v, form.voices)}</option>)}
-              </select>
-            </label>
-            <label>{t("scoreSingSecond")}
-              <select value={form.second} disabled={disabled} onChange={(e) => onChange({ ...form, second: e.target.value })}>
-                <option value="">{t("scoreNobody")}</option>
-                {form.voices.filter((v) => v.id !== form.voice).map((v) => <option key={v.id} value={v.id}>{nameOf(v, form.voices)}</option>)}
-              </select>
-            </label>
-          </>
-        )}
-        <label>{t("scoreSound")}
-          <select value={form.sound} disabled={disabled} onChange={(e) => onChange({ ...form, sound: e.target.value as ScoreForm["sound"] })}>
-            <option value="youtube">{t("tabYoutube")}</option>
-            <option value="file">{t("tabFile")}</option>
-            <option value="none">{t("scoreSoundNone")}</option>
-          </select>
-        </label>
-        {form.sound === "none" && (
+      {form.voices.length > 1 && (
+        <div className="score-row">
+          <label>{t("scoreSingFirst")}
+            <select value={form.voice} disabled={disabled} onChange={(e) => onChange({ ...form, voice: e.target.value, second: form.second === e.target.value ? "" : form.second })}>
+              {form.voices.map((v) => <option key={v.id} value={v.id}>{nameOf(v, form.voices)}</option>)}
+            </select>
+          </label>
+          <label>{t("scoreSingSecond")}
+            <select value={form.second} disabled={disabled} onChange={(e) => onChange({ ...form, second: e.target.value })}>
+              <option value="">{t("scoreNobody")}</option>
+              {form.voices.filter((v) => v.id !== form.voice).map((v) => <option key={v.id} value={v.id}>{nameOf(v, form.voices)}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <label htmlFor="score-sound" title={t("scoreSoundHint")}>{t("scoreSound")} <span className="tip-mark" aria-hidden="true">?</span></label>
+      <div className="score-sound">
+        <select id="score-sound" value={form.sound} disabled={disabled} onChange={(e) => onChange({ ...form, sound: e.target.value as ScoreForm["sound"] })}>
+          <option value="youtube">{t("tabYoutube")}</option>
+          <option value="file">{t("tabFile")}</option>
+          <option value="none">{t("scoreSoundNone")}</option>
+        </select>
+        {form.sound === "none" ? (
           <label title={t("scoreTempoHint")}>{t("scoreTempo")}
             <input type="number" min={30} max={300} value={form.tempo} disabled={disabled} onChange={(e) => onChange({ ...form, tempo: e.target.value })} />
           </label>
-        )}
+        ) : field}
       </div>
       {form.sound === "none" && <p className="field-hint">{t("scoreSoundNoneHint")}</p>}
     </div>

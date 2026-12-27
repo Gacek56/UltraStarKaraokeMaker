@@ -13,6 +13,7 @@ export default function QueuePanel({
   onLoadFile,
   onClearAll,
   onReview,
+  onTest,
   onRetry,
   onEdit,
   onRemove,
@@ -25,15 +26,15 @@ export default function QueuePanel({
   onLoadFile: () => void;
   onClearAll: () => void;
   onReview: (dir: string) => void;
+  onTest: (dir: string) => void;
   onRetry: (id: number) => void;
   onEdit: (it: QueueItem) => void;
   onRemove: (id: number) => void;
 }) {
   const { t, lang } = useI18n();
   return (
-    <div className="queue-panel">
+    <>
       <div className="queue-head">
-        <strong>{t("queueHeader", { n: queue.length })}</strong>
         <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
           {!isRunning &&
             queue.some(
@@ -80,12 +81,15 @@ export default function QueuePanel({
                 : "○"}
             </span>
             <span className="queue-name">
-              {it.artist} - {it.title}
+              {it.artist} – {it.title}
             </span>
             <span className={`queue-status ${it.status}`}>{t(`queueStatus${it.status.charAt(0).toUpperCase()}${it.status.slice(1)}` as StrKey)}</span>
             <span className="queue-actions">
               {it.status === "done" && it.result && (
                 <>
+                  <button className="link-button" onClick={() => onTest(it.result!.outDir)} title={t("usTestHint")}>
+                    {t("queueTest")}
+                  </button>
                   <button
                     className="link-button"
                     onClick={() => onReview(it.result!.outDir)}
@@ -122,6 +126,6 @@ export default function QueuePanel({
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

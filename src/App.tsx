@@ -50,14 +50,15 @@ import MissingDialog, { type Found } from "./app/MissingDialog";
 import { isYouTubeLink } from "./app/SourceLink";
 import ScoreSource, { EMPTY_SCORE, type ScoreForm } from "./app/ScoreSource";
 import AssetPanel from "./app/AssetPanel";
-import QueuePanel from "./app/QueuePanel";
+import Section, { openSection } from "./app/Section";
+import SongsPanel from "./app/SongsPanel";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
 import AppHeader from "./app/AppHeader";
 import EncodingDialog from "./app/EncodingDialog";
 import UltraStarCard from "./app/UltraStarCard";
-import { runUltraStar } from "./app/ultrastar";
+import { testSong } from "./app/ultrastar";
 import SetupStatus from "./app/SetupStatus";
 import ToolUpdates, { type ToolChange, type UpdateState } from "./app/ToolUpdates";
 
@@ -761,7 +762,10 @@ function App() {
     if (!lyricsText.trim() && !allowEmptyLyrics && sourceMode !== "score") return t("valNeedLyrics");
     if (!title.trim()) return t("valNeedTitle");
     if (!artist.trim()) return t("valNeedArtist");
-    if (!outDir.trim()) return t("valNeedOutDir");
+    if (!outDir.trim()) {
+      openSection("package"); // it may be closed
+      return t("valNeedOutDir");
+    }
     return null;
   }
 
@@ -1338,7 +1342,7 @@ function App() {
   async function testResult() {
     if (!result) return;
     try {
-      await runUltraStar(result.outDir, t, lang).then((text) => text && setTestNote(text));
+      await testSong(result.outDir, t, lang).then((text) => text && setTestNote(text));
     } catch (e) {
       setTestNote(String(e));
     }
@@ -1347,6 +1351,14 @@ function App() {
   async function openOutputFolder() {
     if (!result) return;
     await invoke("open_folder", { path: result.outDir, lang });
+  }
+
+  /** The window of a song from the list "Songs" (mod. PL). */
+  async function openSongWindow(dir: string) {
+    const a = await invoke<PackageAnalysis>("analyze_package", { dir });
+    if (!a.found) return setError(t("reviewNoPackage"));
+    setAssetMsg(null);
+    setAnalysis({ ...a, dir });
   }
 
   async function pickPackageToReview() {
@@ -1494,6 +1506,41 @@ function App() {
   const minutes = Math.floor(elapsed / 60);
   const seconds = String(elapsed % 60).padStart(2, "0");
 
+  // the link or the file: alone in its tab, next to the choice of the source
+  // in the tab "Score"
+  const youtubeField = (
+    <>
+    <input
+      type="text"
+      value={youtubeUrl}
+      onChange={(e) => { leaveLastRun(); setYoutubeUrl(e.target.value); setTrackDuration(null); setTrackAlbum(""); }}
+      placeholder="https://www.youtube.com/watch?v=..."
+      disabled={isRunning}
+    />
+    <button
+      className="secondary compact"
+      title={t("fetchInfoHint")}
+      onClick={fetchVideoInfo}
+      disabled={isRunning || fetchingInfo || !youtubeUrl.trim()}
+    >
+      {fetchingInfo ? <><span className="spinner" /> {t("fetchInfoRunning")}</> : t("fetchInfoButton")}
+    </button>
+    </>
+  );
+  const fileField = (
+    <div className="file-picker">
+      <input type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
+      <button onClick={pickFile} disabled={isRunning}>
+        {t("browse")}
+      </button>
+    </div>
+  );
+  const turnedOn = [
+    duet && t("duetLabel"), skipSeparation && t("skipSeparationLabel"), mp4Export && t("mp4ExportLabel"), yargExport && t("yargExportLabel"),
+    midiExport && t("midiExportLabel"), romanize && ROMANIZABLE_LANGS.has(language) && t("romanizeLabel"), strictLrc && t("strictLrcLabel"),
+    verifyAlignment && t("verifyAlignmentLabel"), withStems && t("withStemsLabel"), cleanWork && t("cleanWorkLabel"), cleanExtras && t("cleanExtrasLabel"),
+  ].filter(Boolean) as string[];
+
   return (
     <div className="app-shell">
       {splashState !== "gone" && (
@@ -1592,26 +1639,12 @@ function App() {
             if (r.title) setTitle((v) => (r.newScore || !v.trim() ? r.title : v));
             if (r.author) setArtist((v) => (v.trim() ? v : r.author));
           }}
+          field={soundSource === "youtube" ? youtubeField : fileField}
         />
       )}
       {soundSource === "none" ? null : soundSource === "youtube" ? (
         <div className="field-group">
-          <label>{t("youtubeLabel")}</label>
-          <input
-            type="text"
-            value={youtubeUrl}
-            onChange={(e) => { leaveLastRun(); setYoutubeUrl(e.target.value); setTrackDuration(null); setTrackAlbum(""); }}
-            placeholder="https://www.youtube.com/watch?v=..."
-            disabled={isRunning}
-          />
-          <button
-            className="secondary compact"
-            title={t("fetchInfoHint")}
-            onClick={fetchVideoInfo}
-            disabled={isRunning || fetchingInfo || !youtubeUrl.trim()}
-          >
-            {fetchingInfo ? <><span className="spinner" /> {t("fetchInfoRunning")}</> : t("fetchInfoButton")}
-          </button>
+          {sourceMode !== "score" && <><label>{t("youtubeLabel")}</label>{youtubeField}</>}
           <label className="checkbox-line" title={t("withVideoTip")}>
             <input
               type="checkbox"
@@ -1642,13 +1675,7 @@ function App() {
         </div>
       ) : (
         <div className="field-group">
-          <label>{t("fileLabel")}</label>
-          <div className="file-picker">
-            <input type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
-            <button onClick={pickFile} disabled={isRunning}>
-              {t("browse")}
-            </button>
-          </div>
+          {sourceMode !== "score" && <><label>{t("fileLabel")}</label>{fileField}</>}
           <label className="checkbox-line" title={t("bgVideoTip")}>
             <input
               type="checkbox"
@@ -1771,9 +1798,11 @@ function App() {
       <aside className="ws-right">
       {!isRunning && !result && (
       <>
-      <UltraStarCard outDir={outDir} />
-      <div className="card">
-      <h3 className="card-title">{t("sectionPackage")}</h3>
+      <UltraStarCard />
+      <Section
+        id="package" title={t("sectionPackage")}
+        summary={[languageName(language), t(SOUND_LABEL[skipSeparation ? "original" : soundMode]), audioFormat.toUpperCase(), outDir || t("outDirPlaceholder")].join(" · ")}
+      >
       <div className="package-grid">
         <div className="field-group">
           <label>{t("languageLabel")}</label>
@@ -1894,13 +1923,15 @@ function App() {
         </div>
         <p className="field-hint">{t("outDirHint")}</p>
       </div>
-      </div>
+      </Section>
 
       {/* Ordem do mockup: recursos do pacote primeiro (dueto, faixas), limpeza
           por último. Cada opção leva um "?" com a explicação completa no hover
           (title no label inteiro = alvo grande) — nada de parágrafo permanente. */}
-      <div className="card options-card">
-        <h3 className="card-title">{t("sectionOptions")}</h3>
+      <Section
+        id="options" title={t("sectionOptions")} className="options-card"
+        summary={turnedOn.length ? <span title={turnedOn.join("\n")}>{t("sectionOn", { n: turnedOn.length })}</span> : t("sectionNoOptions")}
+      >
         <div className="options-grid">
         <label className="checkbox-line" title={t("duetHint")}>
           <input
@@ -2015,25 +2046,25 @@ function App() {
           <span className="tip-mark" aria-hidden="true">?</span>
         </label>
         </div>
-      </div>
+      </Section>
       </>
       )}
 
-      {queue.length > 0 && (
-        <QueuePanel
-          queue={queue}
-          isRunning={isRunning}
-          onRetryFailed={retryFailedInQueue}
-          onClearDone={clearDoneFromQueue}
-          onSaveFile={saveQueueToFile}
-          onLoadFile={loadQueueFromFile}
-          onClearAll={clearAllQueue}
-          onReview={setReviewDir}
-          onRetry={retryQueueItem}
-          onEdit={editQueueItem}
-          onRemove={removeFromQueue}
-        />
-      )}
+      <SongsPanel
+        outDir={outDir.trim()}
+        onOpen={(dir) => void openSongWindow(dir)}
+        queue={queue}
+        isRunning={isRunning}
+        onRetryFailed={retryFailedInQueue}
+        onClearDone={clearDoneFromQueue}
+        onSaveFile={saveQueueToFile}
+        onLoadFile={loadQueueFromFile}
+        onClearAll={clearAllQueue}
+        onReview={setReviewDir}
+        onRetry={retryQueueItem}
+        onEdit={editQueueItem}
+        onRemove={removeFromQueue}
+      />
 
       {(isRunning || (currentStep > 0 && !result)) && (
         <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} />

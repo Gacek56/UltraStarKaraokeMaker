@@ -104,7 +104,7 @@ import {
   readStoredNumber,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
-import { runUltraStar } from "../app/ultrastar";
+import { testSong } from "../app/ultrastar";
 import { editable, indicesOf, linesToCheck, markOf, noteColor, reasonOf, setChecked } from "./checking";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
@@ -2785,7 +2785,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     }
     setActionError(null);
     try {
-      const msg = await runUltraStar(outDir, t, lang);
+      const msg = await testSong(outDir, t, lang);
       if (msg) setStatusMsg(msg);
     } catch (err) {
       setActionError(String(err));

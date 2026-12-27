@@ -1,49 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { findGames, pickGame, runUltraStar, savedGame, saveGame } from "./ultrastar";
+import Section from "./Section";
+import { GAME_EVENT, findGames, pickGame, savedGame, saveGame } from "./ultrastar";
 
-/** "UltraStar Deluxe" in the main window: tests the songs of the output folder (mod. PL). */
-export default function UltraStarCard({ outDir }: { outDir: string }) {
+/** "UltraStar Deluxe" in the main window: the game that "Test" starts (mod. PL). */
+export default function UltraStarCard() {
   const { t, lang } = useI18n();
   const [exe, setExe] = useState(savedGame);
   const [found, setFound] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+  const [error, setError] = useState("");
 
-  async function work(job: () => Promise<string | null>) {
+  useEffect(() => {
+    const changed = (e: Event) => setExe((e as CustomEvent<string>).detail);
+    window.addEventListener(GAME_EVENT, changed);
+    return () => window.removeEventListener(GAME_EVENT, changed);
+  }, []);
+
+  async function work(job: () => Promise<unknown>) {
     setBusy(true);
-    setNote(null);
+    setError("");
     try {
-      const text = await job();
-      if (text) setNote({ text });
+      await job();
     } catch (e) {
-      setNote({ text: typeof e === "string" ? e : t("unknownError"), error: true });
+      setError(typeof e === "string" ? e : t("unknownError"));
     } finally {
       setBusy(false);
     }
   }
-  const use = (path: string) => {
-    saveGame(path);
-    setExe(path);
-    setFound(null);
-  };
   const find = () => work(async () => {
     const games = await findGames();
     if (games.length === 0) throw t("usNotFound");
-    if (games.length === 1) use(games[0]);
+    if (games.length === 1) saveGame(games[0]);
     else setFound(games);
-    return null;
   });
-  const pick = () => work(async () => {
-    const path = await pickGame(t, lang);
-    if (path) use(path);
-    return null;
-  });
-  const start = () => work(() => runUltraStar(outDir, t, lang));
 
   return (
-    <div className="card ultrastar-card">
-      <h3 className="card-title">UltraStar Deluxe</h3>
+    <Section id="ultrastar" title="UltraStar Deluxe" className="ultrastar-card" summary={exe || t("usProgramNone")}>
       <label>
         {t("usProgram")}
         <span className="tip-mark" title={t("usProgramHint")} aria-label={t("usProgramHint")}>?</span>
@@ -51,21 +44,15 @@ export default function UltraStarCard({ outDir }: { outDir: string }) {
       <div className="file-picker">
         <input type="text" value={exe} title={exe} readOnly placeholder={t("usProgramNone")} />
         <button onClick={() => void find()} disabled={busy} title={t("usFindHint")}>{t("usFind")}</button>
-        <button onClick={() => void pick()} disabled={busy} title={t("usPickHint")}>{t("usPick")}</button>
-        <button
-          className="submit-button compact" onClick={() => void start()} disabled={busy || !exe || !outDir.trim()}
-          title={!exe ? t("usProgramNone") : !outDir.trim() ? t("valNeedOutDir") : t("usRunHint")}
-        >
-          ▶ {t("usRun")}
-        </button>
-      <p className={`ultrastar-hint field-hint ${note?.error ? "warn" : ""}`} role="status">{note?.text ?? t("usHint")}</p>
+        <button onClick={() => void work(() => pickGame(t, lang))} disabled={busy} title={t("usPickHint")}>{t("usPick")}</button>
       </div>
+      <p className={`field-hint ${error ? "warn" : ""}`} role="status">{error || t("usHint")}</p>
       {found && (
         <div className="mod-overlay">
           <div className="mod-dialog ask-dialog" role="dialog" aria-label={t("usChoose")}>
             <h2>{t("usChoose")}</h2>
             <div className="ultrastar-found">
-              {found.map((f) => <button key={f} onClick={() => use(f)}>{f}</button>)}
+              {found.map((f) => <button key={f} onClick={() => { saveGame(f); setFound(null); }}>{f}</button>)}
             </div>
             <div className="mod-actions">
               <button className="secondary" onClick={() => setFound(null)}>{t("aboutClose")}</button>
@@ -73,6 +60,6 @@ export default function UltraStarCard({ outDir }: { outDir: string }) {
           </div>
         </div>
       )}
-    </div>
+    </Section>
   );
 }

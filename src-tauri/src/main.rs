@@ -148,7 +148,8 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "media" => if en { "The file of the song could not be processed: {err}" } else { "Não consegui processar o arquivo da música: {err}" },
         "delete_file" => if en { "'{path}' could not be deleted: {err}" } else { "Não consegui excluir '{path}': {err}" },
         "us_not_game" => if en { "This does not look like UltraStar Deluxe (no themes and languages folders next to the program): {path}" } else { "Isto não parece ser o UltraStar Deluxe (sem as pastas themes e languages ao lado do programa): {path}" },
-        "us_no_folder" => if en { "This song folder does not exist: {path}" } else { "Esta pasta de músicas não existe: {path}" },
+        "us_no_song" => if en { "No UltraStar song (.txt) was found in this folder: {path}" } else { "Nenhuma música UltraStar (.txt) foi encontrada nesta pasta: {path}" },
+        "not_a_song" => if en { "This is not a song of the output folder, nothing was deleted: {path}" } else { "Isto não é uma música da pasta de saída, nada foi excluído: {path}" },
         "us_start" => if en { "UltraStar Deluxe could not be started: {err}" } else { "Não foi possível iniciar o UltraStar Deluxe: {err}" },
         "unknown_error" => if en { "unknown sidecar error" } else { "erro desconhecido no sidecar" },
         _ => "",
@@ -1274,6 +1275,12 @@ mod tests {
 }
 
 fn main() {
+    // the copy of UltraStar Deluxe that version 0.4.0 made
+    std::thread::spawn(|| {
+        if let Some(d) = platform::data_dir() {
+            let _ = ultrastar::remove_old_copy(&d.join("ultrastar"));
+        }
+    });
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -1312,7 +1319,8 @@ fn main() {
             ultrastar::find_ultrastar,
             ultrastar::check_ultrastar,
             ultrastar::ultrastar_places,
-            ultrastar::run_ultrastar,
+            ultrastar::test_song,
+            package::delete_song_folder,
             media::convert_song_video,
             media::cancel_video_conversion,
             media::open_song_file,

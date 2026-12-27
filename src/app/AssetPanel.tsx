@@ -5,7 +5,7 @@ import MediaTiles, { type Notice } from "./MediaTiles";
 import SoundPanel from "./SoundPanel";
 import SourceLink from "./SourceLink";
 import type { PackageAnalysis } from "./types";
-import { runUltraStar } from "./ultrastar";
+import { testSong } from "./ultrastar";
 
 // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
 // faltam e abre o editor de notas, inclusive para charts importados do .txt.
@@ -46,7 +46,7 @@ export default function AssetPanel({
   async function test() {
     root.current?.querySelectorAll<HTMLMediaElement>("audio, video").forEach((m) => m.pause());
     try {
-      const text = await runUltraStar(analysis.dir, t, lang);
+      const text = await testSong(analysis.dir, t, lang);
       if (text) setNotice({ text });
     } catch (e) {
       setNotice({ text: String(e), error: true });

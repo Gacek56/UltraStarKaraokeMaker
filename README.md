@@ -6,9 +6,21 @@ Original project: https://github.com/walterfr/UltraStarKaraokeMaker
 
 USKMaker creates UltraStar karaoke files from a YouTube link or a local audio file, using lyrics provided by the user.
 
+## Purpose of this fork
+
+This fork adds the Polish language and several improvements to USKMaker. We are rebuilding it on top of the author's current version, so that it stays close to the original and the author can easily take over our changes, in whole or in part, if he wants to.
+
+Starting with version 0.2.0 (in preparation):
+
+- the fork is based on USKMaker 2.16.1,
+- Polish is an additional, third language next to English and Portuguese, instead of replacing Portuguese,
+- the Linux code of the original is kept, but this fork builds and tests only the Windows version.
+
 ## Features
 
-Features of the original program, also available in this version:
+Features that come from the original program, with the version of this fork that has them.
+
+### Since 0.1.0 (from the original 2.15.2)
 
 - **Song sources** - a YouTube link or a local audio/video file.
 - **Lyrics alignment** - matches the lyrics you provide to the recording, syllable by syllable.
@@ -22,35 +34,49 @@ Features of the original program, also available in this version:
 - **Exports** - UltraStar package, karaoke video (.mp4), YARG and MIDI.
 - **Local processing** - the AI runs on your own computer, on an NVIDIA graphics card or on the CPU.
 
+### From 0.2.0, in preparation (from the original 2.16.0)
+
+- **YouTube subtitles as lyrics** - loads the subtitles of the video together with their timing.
+- **Sing-along difficulty** - easy, medium or hard, with the percentage of notes hit.
+- **Microphone delay calibration** in the note editor.
+- **Export for USDB** - a `.txt` prepared for the UltraStar song database.
+- **Better syllables** in English, Portuguese, Spanish, German, Italian, French and Japanese (romaji).
+
 ## Modified
 
-Changes compared to the original USKMaker 2.15.2:
+Changes made in this fork, by the version that introduced them.
 
-### Polish language
+### Since 0.1.0
 
 - **Polish syllables** - Polish words are split by Polish rules; "w" and "z" are joined to the next word.
-- **Polish interface** - Polish replaces Portuguese in the program, messages, logs, AI setup and installer. English stays available.
+- **Polish interface** - program, messages, logs and AI setup. In 0.1.x Polish replaces Portuguese; English stays available.
 - **Polish as the default song language.**
+- **Windows only** - the Linux version is not built.
+- **Separate version numbers**, starting from 0.1.0, and no automatic updates from the original project.
 
-### Sound of the song
+### Since 0.1.1
+
+- **Polish installer** with complete texts.
+- **Dated backups** - a copy before every save in the editor (can be turned off) and before generating a song again, with restore from a list.
+- **Manual AI setup instructions** in the program, with a ready command to copy.
+- **Wider window** and no cut-off labels.
+
+### Since 0.1.2
+
+- **Form restored after an error or a cancel** - nothing has to be typed again.
+
+### Since 0.1.3
 
 - **Instrumental by default** - choose between instrumental, instrumental with backing vocals, and the original with vocals.
 - **Original kept as `[ORG]`** - the recording with vocals stays in the song folder and is never overwritten.
 - **Rebuild only the sound** - change the audio of a finished song without touching its notes and lyrics.
-
-### Editing and generating
-
-- **Dated backups** - a copy before every save in the editor (can be turned off) and before generating a song again, with restore from a list.
 - **Generate again with your corrections** - the form gets the lyrics from the saved `.txt` and can use the `[ORG]` file instead of downloading again.
-- **Form restored after an error or a cancel** - nothing has to be typed again.
 - **Original with vocals in the editor** - you can listen to it when the song itself is instrumental.
 
-### Program
+### From 0.2.0, in preparation
 
-- **Windows only** - this fork does not build the Linux version.
-- **Wider window** and no cut-off labels.
-- **Manual AI setup instructions** in the program, with a ready command to copy.
-- **Separate version numbers**, starting from 0.1.0, and no updates from the original project.
+- **Three languages** - English, Polish and Portuguese in the program, logs and setup scripts.
+- **Language choice in the installer** - the first window suggests the system language, or English when it is neither Polish nor Portuguese. The program starts in the chosen language.
 
 ## License
 

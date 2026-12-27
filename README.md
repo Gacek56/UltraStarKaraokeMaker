@@ -10,7 +10,7 @@ USKMaker creates UltraStar karaoke files from a YouTube link or a local audio fi
 
 This fork adds the Polish language and several improvements to USKMaker. We are rebuilding it on top of the author's current version, so that it stays close to the original and the author can easily take over our changes, in whole or in part, if he wants to.
 
-Starting with version 0.2.0 (in preparation):
+Since version 0.2.0:
 
 - the fork is based on USKMaker 2.16.1,
 - Polish is an additional, third language next to English and Portuguese, instead of replacing Portuguese,
@@ -34,7 +34,7 @@ Features that come from the original program, with the version of this fork that
 - **Exports** - UltraStar package, karaoke video (.mp4), YARG and MIDI.
 - **Local processing** - the AI runs on your own computer, on an NVIDIA graphics card or on the CPU.
 
-### From 0.2.0, in preparation (from the original 2.16.0)
+### Since 0.2.0 (from the original 2.16.0)
 
 - **YouTube subtitles as lyrics** - loads the subtitles of the video together with their timing.
 - **Sing-along difficulty** - easy, medium or hard, with the percentage of notes hit.
@@ -73,10 +73,11 @@ Changes made in this fork, by the version that introduced them.
 - **Generate again with your corrections** - the form gets the lyrics from the saved `.txt` and can use the `[ORG]` file instead of downloading again.
 - **Original with vocals in the editor** - you can listen to it when the song itself is instrumental.
 
-### From 0.2.0, in preparation
+### Since 0.2.0
 
 - **Three languages** - English, Polish and Portuguese in the program, logs and setup scripts.
 - **Language choice in the installer** - the first window suggests the system language, or English when it is neither Polish nor Portuguese. The program starts in the chosen language.
+- **Working links** - the links in the "About" window open in the browser; the window also links to this fork.
 
 ## License
 

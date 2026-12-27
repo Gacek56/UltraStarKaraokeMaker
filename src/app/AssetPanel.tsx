@@ -5,6 +5,7 @@ import MediaTiles, { type Notice } from "./MediaTiles";
 import SoundPanel from "./SoundPanel";
 import SourceLink from "./SourceLink";
 import type { PackageAnalysis } from "./types";
+import { runUltraStar } from "./ultrastar";
 
 // Painel de análise do pacote escolhido: sugere baixar capa/fundo/vídeo que
 // faltam e abre o editor de notas, inclusive para charts importados do .txt.
@@ -42,6 +43,16 @@ export default function AssetPanel({
   ].filter(Boolean) as string[];
   const shown = notice ?? (assetMsg ? { text: assetMsg } : null);
 
+  async function test() {
+    root.current?.querySelectorAll<HTMLMediaElement>("audio, video").forEach((m) => m.pause());
+    try {
+      const text = await runUltraStar(analysis.dir, t, lang);
+      if (text) setNotice({ text });
+    } catch (e) {
+      setNotice({ text: String(e), error: true });
+    }
+  }
+
   // One thing plays at a time, sound or video.
   const pauseOthers = (e: SyntheticEvent) =>
     root.current?.querySelectorAll<HTMLMediaElement>("audio, video").forEach((m) => m !== e.target && m.pause());
@@ -56,6 +67,9 @@ export default function AssetPanel({
             {analysis.sourceUrl && <SourceLink url={analysis.sourceUrl} />}
           </p>
         </div>
+        <button className="secondary" onClick={() => void test()} disabled={busy} title={t("usTestHint")}>
+          ▶ {t("usTest")}
+        </button>
         <button className="secondary" onClick={() => invoke("open_folder", { path: analysis.dir, lang })}>
           {t("resultOpenFolder")}
         </button>

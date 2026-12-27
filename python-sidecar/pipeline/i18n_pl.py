@@ -203,4 +203,7 @@ MESSAGES_PL: dict[str, str] = {
     "main.score_ok": "Nuty dopasowane: {n} części, {pct}% wersów pasuje dobrze.",
     "main.score_missing": "W {start} słychać zwrotkę, której słów nie podano. Uzupełnij je w edytorze nut.",
     "main.score_poor": "[yellow]Nuty nie pasują do tego nagrania. Piosenka powstanie z samego tekstu i nagrania.[/yellow]",
+    "enc.no_backup": "Nie udało się utworzyć kopii zapasowej. Żaden plik nie został zmieniony.",
+    "enc.no_score_copy": "Nie udało się skopiować rekordów i playlist gry. Żaden plik nie został zmieniony.",
+    "enc.bad_backup": "Nie można odczytać tej kopii.",
 }

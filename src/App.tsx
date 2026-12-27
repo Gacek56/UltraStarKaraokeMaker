@@ -55,6 +55,9 @@ import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
 import AppHeader from "./app/AppHeader";
+import EncodingDialog from "./app/EncodingDialog";
+import UltraStarCard from "./app/UltraStarCard";
+import { runUltraStar } from "./app/ultrastar";
 import SetupStatus from "./app/SetupStatus";
 import ToolUpdates, { type ToolChange, type UpdateState } from "./app/ToolUpdates";
 
@@ -212,6 +215,8 @@ function App() {
 
   // splash: visível na abertura, some com fade (leve - overlay, sem janela extra)
   const [splashState, setSplashState] = useState<"show" | "fade" | "gone">("show");
+  const [testNote, setTestNote] = useState("");
+  const [showEncoding, setShowEncoding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   const [pixCopied, setPixCopied] = useState(false);
@@ -1330,6 +1335,15 @@ function App() {
     resetForm();
   }
 
+  async function testResult() {
+    if (!result) return;
+    try {
+      await runUltraStar(result.outDir, t, lang).then((text) => text && setTestNote(text));
+    } catch (e) {
+      setTestNote(String(e));
+    }
+  }
+
   async function openOutputFolder() {
     if (!result) return;
     await invoke("open_folder", { path: result.outDir, lang });
@@ -1490,6 +1504,7 @@ function App() {
         </div>
       )}
 
+      {showEncoding && <EncodingDialog outDir={outDir.trim()} onClose={() => setShowEncoding(false)} />}
       {showAbout && (
         <AboutDialog
           appVersion={appVersion}
@@ -1523,6 +1538,7 @@ function App() {
         settingUp={settingUp}
         onInstallOta={installOtaUpdate}
         onUpdateEnv={() => void checkTools()}
+        onEncoding={() => setShowEncoding(true)}
         onReviewExisting={pickPackageToReview}
         onAbout={() => setShowAbout(true)}
       />
@@ -1755,6 +1771,7 @@ function App() {
       <aside className="ws-right">
       {!isRunning && !result && (
       <>
+      <UltraStarCard outDir={outDir} />
       <div className="card">
       <h3 className="card-title">{t("sectionPackage")}</h3>
       <div className="package-grid">
@@ -2061,6 +2078,9 @@ function App() {
               <button className="secondary" onClick={openOutputFolder}>
                 {t("resultOpenFolder")}
               </button>
+              <button className="secondary" onClick={() => void testResult()} title={t("usTestHint")}>
+                ▶ {t("usTest")}
+              </button>
               <button className="secondary" onClick={regenerate} disabled={!lastGen} title={t("resultRegenHint")}>
                 {t("resultRegen")}
               </button>
@@ -2068,6 +2088,7 @@ function App() {
                 {t("resultNewSong")}
               </button>
             </div>
+            {testNote && <p className="field-hint" role="status">{testNote}</p>}
           </div>
         </div>
       )}

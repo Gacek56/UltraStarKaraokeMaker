@@ -72,6 +72,7 @@ mod approved_lyrics;
 mod backups;
 mod media;
 mod tr_pl;
+mod ultrastar;
 mod package;
 
 #[cfg(windows)]
@@ -146,6 +147,9 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "restore_failed" => if en { "The backup could not be restored ('{path}'): {err}" } else { "Não consegui restaurar a cópia ('{path}'): {err}" },
         "media" => if en { "The file of the song could not be processed: {err}" } else { "Não consegui processar o arquivo da música: {err}" },
         "delete_file" => if en { "'{path}' could not be deleted: {err}" } else { "Não consegui excluir '{path}': {err}" },
+        "us_not_game" => if en { "This does not look like UltraStar Deluxe (no themes and languages folders next to the program): {path}" } else { "Isto não parece ser o UltraStar Deluxe (sem as pastas themes e languages ao lado do programa): {path}" },
+        "us_no_folder" => if en { "This song folder does not exist: {path}" } else { "Esta pasta de músicas não existe: {path}" },
+        "us_start" => if en { "UltraStar Deluxe could not be started: {err}" } else { "Não foi possível iniciar o UltraStar Deluxe: {err}" },
         "unknown_error" => if en { "unknown sidecar error" } else { "erro desconhecido no sidecar" },
         _ => "",
     }
@@ -1304,6 +1308,11 @@ fn main() {
             media::fit_score,
             media::load_score,
             media::forget_score,
+            media::song_encoding,
+            ultrastar::find_ultrastar,
+            ultrastar::check_ultrastar,
+            ultrastar::ultrastar_places,
+            ultrastar::run_ultrastar,
             media::convert_song_video,
             media::cancel_video_conversion,
             media::open_song_file,

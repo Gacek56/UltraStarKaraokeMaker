@@ -1,6 +1,6 @@
 [package]
 name = "uskmaker"
-version = "0.3.0"
+version = "0.4.0"
 description = "USKMaker - gerador de pacotes de karaokê UltraStar com IA"
 edition = "2021"
 
@@ -35,6 +35,9 @@ trash = "5.4.2"
 # fica a Web MIDI (e o midir puxaria a libasound no build).
 [target.'cfg(windows)'.dependencies]
 midir = "0.10"
+# UltraStar Deluxe: its folder for tests and where it is installed (ultrastar.rs)
+junction = "1"
+winreg = "0.55"
 
 [features]
 default = ["custom-protocol"]

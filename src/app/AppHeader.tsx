@@ -17,6 +17,7 @@ export default function AppHeader({
   settingUp,
   onInstallOta,
   onUpdateEnv,
+  onEncoding,
   onReviewExisting,
   onAbout,
 }: {
@@ -30,6 +31,7 @@ export default function AppHeader({
   settingUp: boolean;
   onInstallOta: () => void;
   onUpdateEnv: () => void;
+  onEncoding: () => void;
   onReviewExisting: () => void;
   onAbout: () => void;
 }) {
@@ -80,6 +82,9 @@ export default function AppHeader({
             {t("updateButton")}
           </button>
         )}
+        <button className="mini-button" onClick={onEncoding} disabled={isRunning} title={t("encButtonHint")}>
+          {t("encTitle")}
+        </button>
         <button
           className="mini-button"
           onClick={onReviewExisting}

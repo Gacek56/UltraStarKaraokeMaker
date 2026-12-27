@@ -39,6 +39,9 @@ pub fn text(key: &str) -> &'static str {
         "deps_missing" => "Środowisko AI jest niekompletne: brakuje bibliotek {mods} (konfiguracja się nie dokończyła). Uruchom ponownie 'Skonfiguruj środowisko AI'.",
         "media" => "Nie udało się przetworzyć pliku piosenki: {err}",
         "delete_file" => "Nie udało się usunąć '{path}': {err}",
+        "us_not_game" => "To nie wygląda na UltraStar Deluxe (obok programu nie ma folderów themes i languages): {path}",
+        "us_no_folder" => "Nie ma takiego folderu z piosenkami: {path}",
+        "us_start" => "Nie udało się uruchomić UltraStar Deluxe: {err}",
         "unknown_error" => "nieznany błąd modułu AI",
         _ => "",
     }

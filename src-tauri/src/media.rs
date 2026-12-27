@@ -225,6 +225,46 @@ pub async fn forget_score(app: tauri::AppHandle, dir: String, lang: String) -> R
     run(cmd, &lang).await
 }
 
+/// "Text encoding": checks, corrects and restores song files. `plan` is the
+/// input of song_encoding.py; progress in the "encoding-progress" event.
+#[tauri::command]
+pub async fn song_encoding(
+    app: tauri::AppHandle,
+    window: Window,
+    action: String,
+    mut plan: serde_json::Value,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let failed = |e: std::io::Error| tr_err(&lang, "media", &e);
+    let base = platform::data_dir().ok_or_else(|| tr(&lang, "localappdata").to_string())?;
+    plan["logDir"] = serde_json::json!(base.join("logs"));
+    let dir = base.join("work");
+    std::fs::create_dir_all(&dir).map_err(failed)?;
+    // a file: thousands of songs do not fit in a command line
+    let file = dir.join("encoding_plan.json");
+    std::fs::write(&file, plan.to_string()).map_err(failed)?;
+
+    let mut cmd = script(&app, &lang, "song_encoding.py")?;
+    cmd.arg(&action).arg("--plan").arg(&file);
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
+    let mut last = None;
+    if let Some(out) = child.stdout.take() {
+        let mut lines = BufReader::new(out).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else { continue };
+            match v.get("progress") {
+                Some(n) => {
+                    let _ = window.emit("encoding-progress", n.clone());
+                }
+                None => last = Some(v),
+            }
+        }
+    }
+    let _ = child.wait().await;
+    let _ = std::fs::remove_file(&file);
+    result_of(last, "", &lang)
+}
+
 /// Converts the video of the song to MP4 (H.264); progress in the
 /// "convert-progress" event.
 #[tauri::command]

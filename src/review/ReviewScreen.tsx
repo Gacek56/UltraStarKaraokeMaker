@@ -34,7 +34,7 @@ import {
   volumeGain,
   type MidiEvent,
 } from "./midiKeyboard";
-import { countLines, lineOf, nextSuspectLine, suspectLines, type LineRange } from "./suspectLines";
+import { countLines, lineOf, nextSuspectLine, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
 import PianoKeyboard from "./PianoKeyboard";
@@ -74,9 +74,6 @@ import {
   SOURCE_COLORS,
   DEFAULT_NOTE_COLOR,
   LOW_CONFIDENCE_COLOR,
-  isLowConfidenceAnchor,
-  isSuspectNote,
-  isPitchOutlier,
 } from "./noteFlags";
 import {
   computePeaks,
@@ -107,6 +104,8 @@ import {
   readStoredNumber,
 } from "./reviewPrefs";
 import VolumeControl from "./VolumeControl";
+import { runUltraStar } from "../app/ultrastar";
+import { editable, indicesOf, linesToCheck, markOf, noteColor, reasonOf, setChecked } from "./checking";
 import VerseList from "./VerseList";
 import TimingLegend from "./TimingLegend";
 import { VoiceCurveLegend, voiceTools } from "./VoiceCurveBar";
@@ -1000,14 +999,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       const faded = !!s.duet && visibleSingerRef.current !== 0 && effectiveSinger(s.notes, i) !== visibleSingerRef.current;
       ctx.globalAlpha = faded ? 0.28 : 1;
 
-      ctx.fillStyle =
-        n.note_type === "F"
-          ? "#4a4a58"
-          : n.note_type === "*" || n.note_type === "G"
-          ? "#c9a227"
-          : isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i, !!s.duet)
-          ? LOW_CONFIDENCE_COLOR
-          : SOURCE_COLORS[n.source ?? ""] ?? DEFAULT_NOTE_COLOR;
+      ctx.fillStyle = noteColor(s.notes, i, !!s.duet);
       ctx.beginPath();
       // Draw rap and golden rap notes squared
       if(n.note_type === "R" || n.note_type === "G") {
@@ -1176,12 +1168,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
 
         s.notes.forEach((n, i) => {
           const nx = mxOf(beatToSec(s, n.start_beat));
-          if (n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(s.notes, i, !!s.duet)) {
+          if (reasonOf(s.notes, i, !!s.duet, false)) {
             // notas estimadas ou suspeitas saltam aos olhos até no minimapa
             mctx.fillStyle = n.source === "interpolated" ? SOURCE_COLORS.interpolated : LOW_CONFIDENCE_COLOR;
             mctx.fillRect(nx, 2, 2, mh - 4);
           } else {
-            mctx.fillStyle = "#3d6fd6";
+            mctx.fillStyle = n.source === "confirmed" ? SOURCE_COLORS.confirmed : DEFAULT_NOTE_COLOR;
             mctx.fillRect(nx, mh * 0.3, 1, mh * 0.4);
           }
         });
@@ -1206,20 +1198,12 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     () => (song ? deriveVerses(song, t("revNoText"), song.duet ? visibleSinger : undefined) : []),
     [song, t, visibleSinger]
   );
+  const verseMarks = useMemo(() => (song ? verses.map((v) => markOf(song, v.notes)) : []), [song, verses]);
   const timingVerses = useMemo(() => (song ? deriveVerses({ ...song, duet: false }, t("revNoText")) : []), [song, t]);
 
-  // Linhas com ao menos uma nota incerta: o contador e o atalho L da toolbar
-  // levam o revisor direto a elas.
-  const suspect = useMemo(
-    () =>
-      song
-        ? {
-            lines: suspectLines(song.notes, song.phrase_breaks_after_index, isSuspectNote),
-            total: countLines(song.notes.length, song.phrase_breaks_after_index),
-          }
-        : { lines: [], total: 0 },
-    [song]
-  );
+  // mod. PL: the verses that still have something to check, of the voice that
+  // is shown; one counter and the key L lead to them.
+  const toCheck = useMemo(() => (song ? linesToCheck(song, editable(song, visibleSinger)) : []), [song, visibleSinger]);
   const suspectLinesRef = useRef<LineRange[]>([]);
   // Linha nova, apagada ou dividida muda o índice das linhas: âncora antiga
   // apontaria para outra linha, então some (desfazer também conta).
@@ -1228,7 +1212,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   useEffect(() => draw(), [anchors, draw]);
   // another colour, filter or voice: the picture changes without playback
   useEffect(() => draw(), [curve.show, curve.look, curve.hidden, curve.median, curve.present, score.score, score.hidden, draw]);
-  suspectLinesRef.current = suspect.lines;
+  suspectLinesRef.current = toCheck;
 
   // Linhas da tabela "Tempos da letra": cada linha do .lrc do LRCLIB ao lado
   // do que a IA realmente mediu naquele verso. Só existe quando o pacote
@@ -1833,33 +1817,48 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     const lines = suspectLinesRef.current;
     const li = nextSuspectLine(lines, from);
     if (li === null) return;
-    const idx = lines[li].start;
+    const range = lines[li];
+    const mine = editable(s, visibleSingerRef.current);
+    // the note that has to be checked, not only its verse
+    const idx = indicesOf(range, mine).find((i) => reasonOf(s.notes, i, !!s.duet, false)) ?? range.start;
     setSelected(idx);
     selectedRef.current = idx;
     // seleção múltipla antiga faria as setas moverem o grupo, não esta nota
     setMultiSelected(new Set());
     multiSelectedRef.current = new Set();
-    const sec = beatToSec(s, s.notes[idx].start_beat);
+    const sec = beatToSec(s, s.notes[range.start].start_beat);
     viewRef.current.start = Math.max(0, sec - 1); // mesma folga do jumpToVerse
     seekTo(sec);
   }, [seekTo]);
 
-  // Marca a linha da nota selecionada como conferida (B3): as notas dela
-  // viram source "confirmed" e saem da contagem de suspeitas. Desfaz com
-  // Ctrl+Z; vai para o song_data.json ao salvar.
+  // Marks the verse of the selected note as checked; again: takes it back.
   const confirmSelectedLine = useCallback(() => {
     const s = songRef.current;
     const sel = selectedRef.current;
     if (!s || sel === null) return;
     const line = lineOf(s.notes.length, s.phrase_breaks_after_index, sel);
     if (!line) return;
-    mutate((d) => {
-      for (let i = line.start; i <= line.end; i++) {
-        if (d.notes[i].note_type !== "F") d.notes[i].source = "confirmed";
-      }
-    });
+    const notes = indicesOf(line, editable(s, visibleSingerRef.current));
+    if (!notes.some((i) => s.notes[i].note_type !== "F")) return;
+    const on = markOf(s, notes) !== "checked";
+    mutate((d) => { setChecked(d.notes, notes, on); });
     draw();
   }, [mutate, draw]);
+
+  const confirmAllLines = useCallback(async () => {
+    const s = songRef.current;
+    if (!s) return;
+    const all = indicesOf({ start: 0, end: s.notes.length - 1 }, editable(s, visibleSingerRef.current));
+    const open = all.filter((i) => s.notes[i].note_type !== "F" && s.notes[i].source !== "confirmed");
+    if (open.length === 0) return;
+    const breaks = s.phrase_breaks_after_index;
+    const lines = new Set(open.map((i) => countLines(i + 1, breaks))).size;
+    const flagged = open.filter((i) => reasonOf(s.notes, i, !!s.duet, false)).length;
+    const text = [t("chkAllAsk", { n: lines }), t(flagged ? "chkAllFlagged" : "chkAllClean", { n: flagged }), t("chkAllScore")].join("\n\n");
+    if (!(await ask(text, { title: APP_SHORT_NAME, kind: flagged ? "warning" : "info" }))) return;
+    mutate((d) => { setChecked(d.notes, open, true); });
+    draw();
+  }, [mutate, draw, t]);
 
   // Dueto (#46, teclas 1/2/3): cantor das notas selecionadas ou, com uma
   // nota só, da linha inteira dela (o caso comum: o dueto troca por linha).
@@ -2778,9 +2777,24 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     });
   }
 
-  async function handleSave() {
+  /** "Test in UltraStar": the game reads the file, so save the song first. */
+  async function handleTest() {
+    if (dirty) {
+      if (!(await ask(t("usSaveFirst"), { title: APP_SHORT_NAME }))) return;
+      if (!(await handleSave())) return;
+    }
+    setActionError(null);
+    try {
+      const msg = await runUltraStar(outDir, t, lang);
+      if (msg) setStatusMsg(msg);
+    } catch (err) {
+      setActionError(String(err));
+    }
+  }
+
+  async function handleSave(): Promise<boolean> {
     const s = songRef.current;
-    if (!s) return;
+    if (!s) return false;
     setSaving(true);
     setStatusMsg(null);
     setActionError(null);
@@ -2804,8 +2818,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
           : t("bakSavedNone");
       setStatusMsg(msg);
       setFolderMsg(result.backupFile ? msg : null);
+      return true;
     } catch (err) {
       setActionError(typeof err === "string" ? err : t("revSaveError"));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -3079,31 +3095,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   }
 
   const sel = selected !== null ? song.notes[selected] : null;
-  // Pacotes antigos não têm o campo source - nesse caso a legenda e o botão
-  // de "pular pra flagrada" não fazem sentido e ficam ocultos.
-  const hasSourceInfo = song.notes.some((n) => n.source != null);
-  const needsReview = (n: USNote, i: number, notes: USNote[]) =>
-    n.source === "interpolated" || isLowConfidenceAnchor(n) || isPitchOutlier(notes, i, !!song.duet);
   const canEditSinger = (i: number) => !song.duet || visibleSinger === 0 || effectiveSinger(song.notes, i) === visibleSinger;
-  const flaggedCount = song.notes.filter((n, i, notes) => canEditSinger(i) && needsReview(n, i, notes)).length;
+  const selLine = selected !== null ? lineOf(song.notes.length, song.phrase_breaks_after_index, selected) : null;
+  const lineChecked = selLine !== null && markOf(song, indicesOf(selLine, canEditSinger)) === "checked";
+  const allChecked = song.notes.every((n, i) => n.note_type === "F" || !canEditSinger(i) || n.source === "confirmed");
   const activeMusicalKey = extractKeyFromTags(song.tags) ?? detectKeyFromNotes(song.notes);
-
-  function jumpToNextFlagged() {
-    const s = songRef.current;
-    if (!s) return;
-    const from = selectedRef.current !== null ? selectedRef.current : -1;
-    const order = [...Array(s.notes.length).keys()];
-    // procura a partir da seleção atual, dando a volta no fim
-    const next = [...order.slice(from + 1), ...order.slice(0, from + 1)].find((i) => canEditSinger(i) && needsReview(s.notes[i], i, s.notes));
-    if (next === undefined) return;
-    setSelected(next);
-    selectedRef.current = next;
-    // centraliza a nota na viewport
-    const t = beatToSec(s, s.notes[next].start_beat);
-    const w = canvasRef.current?.clientWidth ?? 800;
-    viewRef.current.start = Math.max(0, t - w / viewRef.current.pxPerSec / 2);
-    draw();
-  }
 
   // Every tool by name: the user can move and hide them (ToolBars.tsx).
   const tools: ToolItem[] = [
@@ -3112,6 +3108,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       node: (<button className="secondary" onClick={handleClose}>
           {t("revClose")}
         </button>),
+    },
+    {
+      id: "usTest", bar: "file", label: t("usTest"),
+      node: (<button onClick={() => void handleTest()} disabled={saving} title={t("usTestHint")}>▶ {t("usTest")}</button>),
     },
     {
       id: "toForm", bar: "file", label: t("revToForm"),
@@ -3139,7 +3139,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     },
     {
       id: "save", bar: "file", label: t("revSave"),
-      node: (<button className="submit-button compact" onClick={handleSave} disabled={saving || !dirty}>
+      node: (<button className="submit-button compact" onClick={() => void handleSave()} disabled={saving || !dirty}>
           {saving ? t("revSaving") : t("revSave")}
         </button>),
     },
@@ -3491,45 +3491,34 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         </>),
     },
     {
-      id: "flagged", bar: "check", label: t("barFlagged"),
-      node: hasSourceInfo && flaggedCount > 0 && (
-        <button className="jump-interpolated" onClick={jumpToNextFlagged} title={t("revNextFlaggedTitle")}>
-          {t("revNextFlagged", { n: flaggedCount })}
+      id: "flagged", bar: "check", label: t("chkNextLabel"),
+      node: toCheck.length > 0 ? (
+        <button className="jump-interpolated" onClick={jumpToNextSuspectLine} title={t("chkNextHint")}>
+          {t("chkNext", { n: toCheck.length })}
         </button>
-        ),
-    },
-    {
-      id: "suspect", bar: "check", label: t("revNextSuspectLine"),
-      node: hasSourceInfo && (
-        <>
-        <span className={suspect.lines.length > 0 ? "field-hint warn" : "field-hint"}>
-                      {suspect.lines.length > 0
-                        ? t("revSuspectLines", { n: suspect.lines.length, m: suspect.total })
-                        : t("revSuspectLinesNone")}
-                    </span>
-                    <button
-                      className="jump-interpolated"
-                      onClick={jumpToNextSuspectLine}
-                      disabled={suspect.lines.length === 0}
-                      title={t("revNextSuspectLineTitle")}
-                    >
-                      {t("revNextSuspectLine")}
-                    </button>
-        </>
-        ),
+      ) : (
+        <span className="check-done" title={t("chkDoneHint")}>✓ {t("chkDone")}</span>
+      ),
     },
     {
       id: "confirm", bar: "check", label: t("revConfirmLine"),
-      node: hasSourceInfo && (
+      node: (
         <button
-                      className="jump-interpolated"
-                      onClick={confirmSelectedLine}
-                      disabled={selected === null}
-                      title={t("revConfirmLineTitle")}
-                    >
-                      {t("revConfirmLine")}
-                    </button>
-        ),
+          className={lineChecked ? "check-on" : "jump-interpolated"} aria-pressed={lineChecked}
+          onClick={confirmSelectedLine} disabled={selected === null}
+          title={t(lineChecked ? "chkLineUndoHint" : "revConfirmLineTitle")}
+        >
+          {lineChecked ? `✓ ${t("chkLineDone")}` : t("revConfirmLine")}
+        </button>
+      ),
+    },
+    {
+      id: "confirmAll", bar: "check", label: t("chkAll"),
+      node: (
+        <button onClick={() => void confirmAllLines()} disabled={allChecked} title={t("chkAllHint")}>
+          {t("chkAll")}
+        </button>
+      ),
     },
   ];
 
@@ -3613,7 +3602,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       />
 
       <div className="review-main">
-        <VerseList verses={verses} activeVerse={activeVerse} anchors={anchors} onJump={jumpToVerse} />
+        <VerseList verses={verses} marks={verseMarks} activeVerse={activeVerse} anchors={anchors} onJump={jumpToVerse} />
         <div
           style={{
             position: "relative",
@@ -3658,9 +3647,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         title={t("pianoKeyboardHint")}
       />
 
-      {(hasSourceInfo || song.duet) && (
-        <TimingLegend notes={song.notes} showTiming={hasSourceInfo} duet={!!song.duet} />
-      )}
+      <TimingLegend duet={!!song.duet} />
 
       <div className="legend-row">
       <VoiceCurveLegend curve={curve} score={score} />

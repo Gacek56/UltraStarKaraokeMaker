@@ -111,6 +111,12 @@ Changes made in this fork, by the version that introduced them.
 - **Movable toolbars** in the note editor - right-click to choose what is visible, unlock to change the order.
 - **Messages in the editor can be closed.**
 
+### Since 0.4.0
+
+- **Test songs in UltraStar Deluxe** - the game (installed or portable) is found automatically or chosen by hand, and started with the songs of the output folder only; from the song window or the note editor with that one song. It runs from a test folder of its own (links to the installation, a copy of your settings), so the installation, your song folders and your scores stay untouched.
+- **Text encoding** - finds song files in which the game shows wrong characters (CP1250, ISO-8859-2, CP852, CP1252, CP1251, UTF-16, a wrong `#ENCODING` tag or a needless mark at the start) and converts them to UTF-8. With a preview before and after, uncertain files left for you to decide, backups that can be restored file by file, optional removal of header fields the game does not use, and scores and playlists that follow the corrected names. The backups are compatible with the file encoding tool of [our UltraStar Deluxe](https://github.com/Gacek56/USDX/tree/file-encoding-tool).
+- **Clearer checking of notes** - three colours: blue is fine, red and orange have to be checked, green was checked by you and is never marked again. Every verse shows its state in the list, a click on a note tells in words why it is marked, one counter leads to the next verse, a confirmation can be taken back, and "Confirm all" confirms the whole song (or one voice of a duet).
+
 ## License
 
 MIT, Copyright (c) 2026 Walter (@prof.walterfr). See the LICENSE file.

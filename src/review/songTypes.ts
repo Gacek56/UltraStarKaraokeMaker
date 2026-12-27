@@ -10,6 +10,8 @@ export interface USNote {
   // "lrc" | "interpolated" | "ctc" | "ctc_low". Ausente em pacotes gerados
   // antes desse campo existir.
   source?: string | null;
+  /** mod. PL: `source` before the user confirmed the note; only while editing. */
+  source_before?: string;
   // Confiança fonética medida (WordTiming.score em align.py), herdada da
   // palavra de origem. Ausente em pacotes gerados antes desse campo existir.
   score?: number | null;
@@ -92,6 +94,7 @@ export interface Verse {
   time: number; // segundos do início do verso
   singer?: 1 | 2;
   lineIndex: number;
+  notes: number[]; // mod. PL: indices of its notes
 }
 
 export function deriveVerses(song: USSong, noTextFallback: string, singerFilter?: 0 | 1 | 2): Verse[] {
@@ -119,6 +122,7 @@ export function deriveVerses(song: USSong, noTextFallback: string, singerFilter?
         time: beatToSec(song, song.notes[firstNote].start_beat),
         singer,
         lineIndex: song.phrase_breaks_after_index.filter((i) => i < firstNote).length,
+        notes: indices,
       });
       indices = [];
     };

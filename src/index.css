@@ -2097,3 +2097,71 @@ body { overflow: hidden; }
   .tool-bars:not(.unlocked) .tool-grip { display: none; }
   .tool-bars { gap: 0.3rem 0.4rem; }
 }
+
+/* mod. PL 0.4.0: UltraStar Deluxe in the main window */
+.ultrastar-card .file-picker { flex-wrap: wrap; }
+.ultrastar-card .file-picker input { min-width: 180px; }
+.ultrastar-card .file-picker .submit-button { margin: 0; width: auto; white-space: nowrap; background: #3d5afe; border-color: #3d5afe; color: #fff; padding: 0.55rem 0.9rem; }
+.ultrastar-card .file-picker .submit-button:disabled { opacity: 0.5; cursor: default; }
+.ultrastar-card .ultrastar-hint { flex: 1 0 100%; margin: 0; }
+/* less room: the hint next to the start button, tighter cards */
+@media (max-width: 1500px), (max-height: 940px) {
+  .ultrastar-card .ultrastar-hint { flex: 1 1 200px; align-self: center; }
+  .ultrastar-card .card-title { display: none; }
+  .ws-right { gap: 7px; }
+  .app-header { column-gap: 0.5rem; }
+  .app-header .header-left { gap: 8px; }
+  .app-header .env-chips, .header-actions { gap: 4px; }
+  .header-actions .mini-button { padding: 0.3rem 0.5rem; }
+  .ws-right > .card { padding: 8px 12px; }
+  .ws-right .card-title { margin-bottom: 5px; }
+  .ws-right .package-grid { gap: 0.4rem 0.85rem; margin-bottom: 0.4rem; }
+  .ws-right .card input[type="text"], .ws-right .card input[type="number"], .ws-right .card select { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  .ws-right .card .file-picker button { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  .ws-right .options-card .checkbox-line { margin-top: 0.2rem; }
+  .ws-right .card .field-hint { margin-bottom: 0; }
+}
+.ultrastar-found { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.7rem; }
+.ultrastar-found button { background: #262632; border: 1px solid #33333f; color: #e8e8ec; border-radius: 6px; padding: 0.55rem 0.9rem; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ultrastar-found button:hover { border-color: #4f8ef7; }
+.app-header { flex-wrap: wrap; row-gap: 0.4rem; }
+.header-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+
+/* what is checked */
+.verse-mark { flex: none; margin-left: auto; font-weight: 700; }
+.verse-mark.checked { color: #7ee095; }
+.verse-mark.check { color: #f0a35e; }
+.check-done { color: #7ee095; font-size: 0.85rem; white-space: nowrap; }
+.tool-bar button.check-on { border-color: #2c5e3b; background: #172a1e; color: #7ee095; }
+.note-inspector .note-source { white-space: normal; overflow: visible; line-height: 1.2; font-size: 0.75rem; color: #a5a5b5; }
+
+/* "Text encoding" */
+.enc-dialog { width: min(1400px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.enc-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.7rem; }
+.enc-place { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.enc-place select { flex: 1 1 260px; min-width: 0; width: auto; text-overflow: ellipsis; }
+.enc-dialog .submit-button.compact { margin: 0; width: auto; }
+.enc-note { margin: 0.6rem 0; color: #9fc8ff; font-size: 0.88rem; min-height: 1.6em; }
+.enc-note.err { color: #ff9fa8; }
+.enc-table { flex: 1 1 auto; min-height: 90px; overflow-y: auto; border-top: 1px solid #2c2c38; }
+.enc-row { display: grid; grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, 1.1fr) 130px; gap: 0.7rem; align-items: center; padding: 0.45rem 0.4rem; border-bottom: 1px solid #2c2c38; font-size: 0.88rem; content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.enc-row.restore { grid-template-columns: 22px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+.enc-row.uncertain { background: #2a2512; }
+.enc-row.enc-top { position: sticky; top: 0; z-index: 1; background: #1b1b24; color: #9a9aa8; font-size: 0.8rem; content-visibility: visible; }
+.enc-row input { width: auto; margin: 0; }
+.enc-row select { width: 100%; padding: 0.3rem 0.4rem; font-size: 0.85rem; }
+.enc-row small { display: block; color: #f0b573; font-size: 0.75rem; }
+.enc-row mark { background: none; font-weight: 700; }
+.enc-now { color: #b9b9c4; }
+.enc-now mark { color: #ff9fa8; }
+.enc-then mark { color: #7ee095; }
+.enc-backups { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0; }
+.enc-backups button { display: flex; flex-wrap: wrap; flex: none; justify-content: space-between; gap: 0.3rem 1rem; background: #262632; border: 1px solid #33333f; color: #e8e8ec; border-radius: 6px; padding: 0.55rem 0.9rem; cursor: pointer; font-size: 0.9rem; }
+.enc-backups button:hover { border-color: #4f8ef7; }
+.enc-backups small { color: #a5a5b5; font-size: 0.8rem; }
+.enc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-top: 0.8rem; font-size: 0.88rem; }
+.enc-foot label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+.enc-foot input { width: auto; margin: 0; }
+.enc-foot > .submit-button { margin-left: auto !important; }
+.enc-foot .menu-button > button { background: #262632; border: 1px solid #33333f; color: #e8e8ec; border-radius: 6px; padding: 0.55rem 0.9rem; cursor: pointer; }
+.enc-foot .menu-box label { display: flex; }

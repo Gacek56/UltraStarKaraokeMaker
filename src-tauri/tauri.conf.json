@@ -44,6 +44,7 @@
       "../python-sidecar/song_media.py",
       "../python-sidecar/voice_curve.py",
       "../python-sidecar/song_score.py",
+      "../python-sidecar/song_encoding.py",
       "../python-sidecar/check_updates.py",
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
@@ -55,7 +56,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {

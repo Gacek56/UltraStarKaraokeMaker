@@ -1082,6 +1082,18 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "[yellow]A partitura não combina com esta gravação. A música será feita só com a letra e a gravação.[/yellow]",
         "en": "[yellow]The score does not match this recording. The song is made from the words and the recording alone.[/yellow]",
     },
+    "enc.no_backup": {
+        "pt": "Não foi possível criar a cópia de segurança. Nenhum arquivo foi alterado.",
+        "en": "The backup could not be made. No file was changed.",
+    },
+    "enc.no_score_copy": {
+        "pt": "Não foi possível copiar as pontuações e playlists do jogo. Nenhum arquivo foi alterado.",
+        "en": "The scores and playlists of the game could not be copied. No file was changed.",
+    },
+    "enc.bad_backup": {
+        "pt": "Não foi possível ler esta cópia de segurança.",
+        "en": "This backup cannot be read.",
+    },
 }
 
 # Polish lives in its own file, so that updates of this one merge cleanly.

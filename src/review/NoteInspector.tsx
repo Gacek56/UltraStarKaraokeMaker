@@ -1,5 +1,5 @@
 import { useI18n } from "../i18n";
-import { LOW_CONFIDENCE_COLOR, SOURCE_COLORS, isLowConfidenceAnchor } from "./noteFlags";
+import { hasScoreNotes, reasonOf } from "./checking";
 import { beatDuration, beatToSec, type USNote, type USSong } from "./songTypes";
 import { midiName } from "./pianoLayout";
 import { SINGER_COLORS, effectiveSinger } from "./duet";
@@ -15,30 +15,20 @@ function SingerOptions() {
   );
 }
 
-// Como o tempo da nota foi medido, com o score cru.
-function SourceLabel({ note }: { note: USNote }) {
+const REASON = { estimated: "chkWhyEstimated", jump: "chkWhyJump", score: "chkWhyScore", unsure: "chkWhyUnsure" } as const;
+
+/** Why the note has this colour, in words. */
+function StateLabel({ song, index }: { song: USSong; index: number }) {
   const { t } = useI18n();
-  const sourceLabels: Record<string, string> = {
-    anchor: t("revSourceAnchor"),
-    fuzzy: t("revSourceFuzzy"),
-    realign: t("revSourceRealign"),
-    lrc: t("revSourceLrc"),
-    interpolated: t("revSourceInterp"),
-    ctc: t("revSourceCtc"),
-    ctc_low: t("revSourceCtcLow"),
-    confirmed: t("revSourceConfirmed"),
-  };
+  const note = song.notes[index];
+  if (note.note_type === "F") return null;
+  const why = reasonOf(song.notes, index, !!song.duet, hasScoreNotes(song.notes));
+  if (why) {
+    return <span className="note-source" style={{ color: why === "estimated" ? "#f0a35e" : "#ff8a8a" }}>⚠ {t(REASON[why])}</span>;
+  }
+  if (note.source === "confirmed") return <span className="note-source" style={{ color: "#7ee095" }}>✓ {t("chkWhyChecked")}</span>;
   if (note.source == null) return null;
-  return (
-    <span
-      className="note-source"
-      style={{ color: isLowConfidenceAnchor(note) ? LOW_CONFIDENCE_COLOR : SOURCE_COLORS[note.source] ?? "#9a9aa8" }}
-    >
-      {sourceLabels[note.source] ?? note.source}
-      {/* score cru visível pra não fazer o revisor confiar cegamente num threshold arbitrário */}
-      {typeof note.score === "number" && ` (${note.score.toFixed(2)})`}
-    </span>
-  );
+  return <span className="note-source">{t(note.source === "score" ? "chkWhyFromScore" : "chkWhyMeasured")}</span>;
 }
 
 // Campos do inspetor sem nota selecionada.
@@ -164,7 +154,7 @@ export default function NoteInspector({
         </span>
       </div>
       <div className="field-group inspector-side">
-        {sel && <SourceLabel note={sel} />}
+        {selected !== null && sel && <StateLabel song={song} index={selected} />}
         <button className="danger" onClick={() => selected !== null && deleteNote(selected)}>
           {t("revDeleteNote")}
         </button>

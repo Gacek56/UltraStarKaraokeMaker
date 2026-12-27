@@ -76,8 +76,9 @@ function neighbor(notes: USNote[], i: number, step: 1 | -1, duet: boolean): USNo
 }
 
 export function isPitchOutlier(notes: USNote[], i: number, duet: boolean): boolean {
-  // mod. PL: a jump that is written in the score is not a mistake
-  if (notes[i]?.source === "score") return false;
+  // mod. PL: a jump that is written in the score is not a mistake, and one
+  // the user has confirmed is not asked about again
+  if (notes[i]?.source === "score" || notes[i]?.source === "confirmed") return false;
   const n = notes[i];
   if (n.note_type === "F") return false; // freestyle não tem pitch significativo
   const prev = neighbor(notes, i, -1, duet);

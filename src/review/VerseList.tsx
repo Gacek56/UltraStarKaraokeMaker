@@ -1,15 +1,18 @@
 import { useI18n } from "../i18n";
+import type { Mark } from "./checking";
 import type { Verse } from "./songTypes";
 
 // Painel lateral de versos: clicar num verso pula a viewport para ele; mostra
 // a âncora manual (C6) quando a linha tem uma.
 export default function VerseList({
   verses,
+  marks,
   activeVerse,
   anchors,
   onJump,
 }: {
   verses: Verse[];
+  marks: Mark[];
   activeVerse: number;
   anchors: Record<number, number>;
   onJump: (i: number) => void;
@@ -29,6 +32,11 @@ export default function VerseList({
               {Math.floor(v.time / 60)}:{String(Math.floor(v.time % 60)).padStart(2, "0")}
             </span>
             <span className="verse-text">{v.text}</span>
+            {marks[i] && (
+              <span className={`verse-mark ${marks[i]}`} title={t(marks[i] === "checked" ? "chkMarkDone" : "chkMarkOpen")}>
+                {marks[i] === "checked" ? "✓" : "⚠"}
+              </span>
+            )}
             {anchors[v.lineIndex] !== undefined && (
               <span className="verse-time" title={t("revAnchorTitle")}>
                 ⚓ {Math.floor(anchors[v.lineIndex] / 60)}:{(anchors[v.lineIndex] % 60).toFixed(1).padStart(4, "0")}

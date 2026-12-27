@@ -26,6 +26,12 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt as _;
 
+/// No console window for a helper program (mod. PL).
+pub fn hide_console(_cmd: &mut Command) {
+    #[cfg(windows)]
+    _cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
 /// Pasta de dados do USKMaker por usuário (venv, ffmpeg embutido, logs,
 /// letras aprovadas). `None` = variável de ambiente base ausente.
 pub fn data_dir() -> Option<PathBuf> {

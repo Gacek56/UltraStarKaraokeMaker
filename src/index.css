@@ -1769,3 +1769,18 @@ body { overflow: hidden; }
 .review-header .submit-button.compact { width: auto; }
 .result-box.review-status, .error-box.review-status { margin: 0 0 0.6rem; padding: 0.5rem 0.8rem; overflow-wrap: anywhere; }
 .env-problems ul { margin-bottom: 0.7rem; }
+
+/* mod. PL: sound of the song */
+.package-grid .field-group.wide { grid-column: 1 / -1; }
+.path-line { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.sound-panel { margin: 1.4rem 0; padding: 1rem; border: 1px solid #26262f; border-radius: 8px; background: #17171f; }
+.sound-panel fieldset { border: 0; margin: 0 0 0.8rem; padding: 0; min-width: 0; }
+.sound-panel legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #a5a5b5; }
+.sound-file { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.35rem 0; font-size: 0.9rem; cursor: pointer; }
+.sound-file input { margin-top: 0.2rem; flex-shrink: 0; width: auto; }
+.sound-file span { overflow-wrap: anywhere; min-width: 0; }
+.sound-file small { display: block; color: #8c8c9e; font-size: 0.78rem; }
+.sound-file.off { opacity: 0.55; cursor: default; }
+.sound-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 1rem; }
+.sound-message { white-space: pre-line; overflow-wrap: anywhere; margin-top: 0.7rem; }
+.queue-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }

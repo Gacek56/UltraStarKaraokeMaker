@@ -1,3 +1,4 @@
+import type { SoundMode } from "./sound";
 import type { PipelineResult, QueueItem, QueueStatus, SourceMode } from "./types";
 
 // Persistência leve da tela principal (localStorage): preferências e fila.
@@ -18,8 +19,7 @@ export interface PersistedSettings {
   cleanExtras: boolean;
   withStems: boolean;
   duet: boolean;
-  backtrack: boolean;
-  keepHarmonies: boolean;
+  soundMode: SoundMode;
   yargExport: boolean;
   mp4Export: boolean;
   midiExport: boolean;

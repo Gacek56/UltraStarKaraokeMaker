@@ -7,6 +7,8 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { getVersion } from "@tauri-apps/api/app";
 import { resourceDir } from "@tauri-apps/api/path";
 import { check as checkOtaUpdate, Update as OtaUpdate } from "@tauri-apps/plugin-updater";
+import { SOUND_LABEL, SOUND_MODES, fileForRegeneration, soundOfInput, type SongAudioList, type SoundMode } from "./app/sound";
+import { lrcMatchesLyrics } from "./review/songLyrics";
 import { APP_NAME, APP_SHORT_NAME, BASE_VERSION } from "./app/appName";
 import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
@@ -85,6 +87,9 @@ function App() {
   const [sourceMode, setSourceMode] = useState<SourceMode>(saved.sourceMode ?? "youtube");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [filePath, setFilePath] = useState("");
+  // Link behind a file taken from the folder of a finished song. Tied to the
+  // path, so picking another file drops it by itself.
+  const [fileOrigin, setFileOrigin] = useState<{ path: string; url: string } | null>(null);
   const [lyricsText, setLyricsText] = useState("");
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
@@ -107,10 +112,8 @@ function App() {
   const [cleanExtras, setCleanExtras] = useState(saved.cleanExtras ?? false);
   const [withStems, setWithStems] = useState(saved.withStems ?? false);
   const [duet, setDuet] = useState(saved.duet ?? false);
-  const [backtrack, setBacktrack] = useState(saved.backtrack ?? false);
-  // Devolve as vozes de apoio ao instrumental. Só vale com o backtrack
-  // ligado - é ele que faz o áudio do pacote ser o instrumental.
-  const [keepHarmonies, setKeepHarmonies] = useState(saved.keepHarmonies ?? false);
+  // mod. PL: one list instead of the "instrumental" and "backing vocals" boxes
+  const [soundMode, setSoundMode] = useState<SoundMode>(saved.soundMode ?? "instrumental");
   const [yargExport, setYargExport] = useState(saved.yargExport ?? false);
   const [mp4Export, setMp4Export] = useState(saved.mp4Export ?? false);
   const [midiExport, setMidiExport] = useState(saved.midiExport ?? false);
@@ -315,9 +318,9 @@ function App() {
 
   // ------------------------------------------------ persistência leve
   useEffect(() => {
-    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignmentPref ?? undefined, audioFormat, maxVideoResolution };
+    const settings: PersistedSettings = { sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, soundMode, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentOn: verifyAlignmentPref ?? undefined, audioFormat, maxVideoResolution };
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, backtrack, keepHarmonies, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentPref, audioFormat, maxVideoResolution]);
+  }, [sourceMode, language, outDir, withVideo, bgVideo, cleanWork, cleanExtras, withStems, duet, soundMode, yargExport, mp4Export, midiExport, whisperModel, ytCookiesBrowser, romanize, strictLrc, verifyAlignmentPref, audioFormat, maxVideoResolution]);
 
   useEffect(() => {
     try {
@@ -671,6 +674,7 @@ function App() {
     return {
       youtubeUrl: sourceMode === "youtube" ? youtubeUrl.trim() : null,
       filePath: sourceMode === "file" ? filePath.trim() : null,
+      originUrl: sourceMode === "file" && fileOrigin?.path === filePath.trim() ? fileOrigin.url : null,
       lyricsText,
       transcribe: transcribeOverride ?? (!lyricsText.trim()),
       syncedLyrics,
@@ -685,8 +689,8 @@ function App() {
       cleanWork,
       withStems,
       duet,
-      backtrack,
-      keepHarmonies: backtrack ? keepHarmonies : false,
+      backtrack: soundMode !== "original",
+      keepHarmonies: soundMode === "harmonies",
       transpose: parseInt(transpose, 10) || 0,
       yargExport,
       mp4Export,
@@ -812,7 +816,9 @@ function App() {
       youtubeUrl?: string | null; filePath?: string | null; lyricsText?: string;
       syncedLyrics?: string | null; language?: string; bpm?: number | null;
       transpose?: number; bgVideoUrl?: string | null; skipSeparation?: boolean;
+      originUrl?: string | null;
     };
+    setFileOrigin(i.filePath && i.originUrl ? { path: i.filePath, url: i.originUrl } : null);
     setSourceMode(i.youtubeUrl ? "youtube" : "file");
     setYoutubeUrl(i.youtubeUrl ?? "");
     setFilePath(i.filePath ?? "");
@@ -933,7 +939,10 @@ function App() {
       appWindow?.setTitle(t("windowGenerating", { name: APP_SHORT_NAME, song: `${item.artist} - ${item.title}` }));
 
       try {
-        const res = await invoke<PipelineResult>("run_pipeline", { input: item.input, lang });
+        const res: PipelineResult = {
+          ...(await invoke<PipelineResult>("run_pipeline", { input: item.input, lang })),
+          sound: soundOfInput(item.input),
+        };
         patchItem(item.id, { status: "done", result: res });
         setResult(res);
         setLastGen({ input: item.input, artist: item.artist, title: item.title });
@@ -1113,9 +1122,42 @@ function App() {
   // Útil quando a separação do vocal saiu ruim: cada tentativa varia, e a
   // próxima costuma sair melhor. (Para acertar TRECHOS, a Revisão é melhor -
   // ela não re-separa; ver o texto do botão de revisão.)
-  function regenerate() {
+  async function regenerate() {
     if (isRunning || !lastGen) return;
+    const url = lastGen.input.youtubeUrl as string | null | undefined;
+    const file = url && result ? await offerFolderAudio(result.outDir, url) : null;
     loadInputIntoForm(lastGen.input, lastGen.artist, lastGen.title);
+    if (file && url) await useFolderAudio(file, url, !!lastGen.input.withVideo);
+  }
+
+  // mod. PL: the original with vocals is already in the song folder - ask
+  // whether to use it instead of downloading the song again.
+  async function offerFolderAudio(dir: string, url: string | null): Promise<string | null> {
+    const list = await invoke<SongAudioList>("list_song_audio", { dir, lang }).catch(() => null);
+    const found = fileForRegeneration(list?.files ?? []);
+    if (!found) return null;
+    if (!url) return found.path; // nothing to choose from
+    const use = await ask(t("regenSourceAsk", { file: found.file }), {
+      title: APP_SHORT_NAME,
+      okLabel: t("regenSourceFile"),
+      cancelLabel: t("regenSourceYoutube"),
+    });
+    return use ? found.path : null;
+  }
+
+  async function useFolderAudio(path: string, url: string | null, withClip: boolean) {
+    setSourceMode("file");
+    setYoutubeUrl("");
+    setFilePath(path);
+    setFileOrigin(url ? { path, url } : null);
+    // the package had the video of this link: keep it as the background
+    if (withClip && url) {
+      setBgVideo(true);
+      setBgVideoUrl(url);
+    }
+    // only the length: the title and the artist are already filled in
+    const tags = await invoke<AudioTags>("read_audio_tags", { path, lang }).catch(() => null);
+    setTrackDuration(tags?.duration && tags.duration > 0 ? tags.duration : null);
   }
 
   async function handleCancel() {
@@ -1233,7 +1275,7 @@ function App() {
         { dir: analysis.dir, title: analysis.title, artist: analysis.artist, want, lang,
           ytCookiesBrowser: ytCookiesBrowser || null },
       );
-      const got = [r.cover && "capa", r.bg && "fundo", r.video && "vídeo"].filter(Boolean);
+      const got = [r.cover && t("assetCover"), r.bg && t("assetBg"), r.video && t("assetVideo")].filter(Boolean);
       const a = await invoke<PackageAnalysis>("analyze_package", { dir: analysis.dir });
       setAnalysis({ ...a, dir: analysis.dir });
       setAssetMsg(
@@ -1253,23 +1295,30 @@ function App() {
       <ReviewScreen
         outDir={reviewDir}
         onClose={() => setReviewDir(null)}
-        onSendToForm={(d) => {
-          // Volta ao formulário já preenchido: nome, e o link quando ele pôde
-          // ser recuperado do log. A letra é LIMPA de propósito - o passo
-          // seguinte é "Buscar letra", que traz a versão APROVADA se existir.
+        onSendToForm={async (d) => {
+          // Everything needed to generate the song again: names, the lyrics
+          // of the saved .txt (corrections included) and the source.
+          const file = await offerFolderAudio(d.outDir, d.sourceUrl);
           leaveLastRun();
           setArtist(d.artist);
           setTitle(d.title);
-          if (d.sourceUrl) {
-            setSourceMode("youtube");
-            setYoutubeUrl(d.sourceUrl);
-          }
-          setLyricsText("");
-          setSyncedLyrics(null);
+          setLyricsText(d.lyrics);
+          setSyncedLyrics(d.syncedLyrics && lrcMatchesLyrics(d.syncedLyrics, d.lyrics) ? d.syncedLyrics : null);
+          setDuet(d.duet);
+          if (d.language && LANGUAGES.some((l) => l.code === d.language)) setLanguage(d.language);
           setTrackDuration(null);
+          setTrackAlbum("");
+          setSkipSeparation(false);
+          if (file) {
+            await useFolderAudio(file, d.sourceUrl, d.hasVideo && !!d.sourceUrl);
+          } else {
+            setSourceMode("youtube");
+            setYoutubeUrl(d.sourceUrl ?? "");
+            setFilePath("");
+          }
           setLyricsSearchMsg({
             kind: "ok",
-            text: d.sourceUrl ? t("revToFormDone") : t("revToFormDoneNoUrl"),
+            text: file || d.sourceUrl ? t("revToFormDone") : t("revToFormDoneNoUrl"),
           });
           setReviewDir(null);
         }}
@@ -1285,6 +1334,7 @@ function App() {
         analysis={analysis}
         assetMsg={assetMsg}
         fetchingAssets={fetchingAssets}
+        ytCookiesBrowser={ytCookiesBrowser}
         onDownloadMissing={downloadMissingAssets}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
         onClose={() => { setAnalysis(null); setAssetMsg(null); }}
@@ -1645,6 +1695,21 @@ function App() {
             <option value="edge">Edge</option>
           </select>
         </div>
+        <div className="field-group wide">
+          <label title={t("soundHint")}>
+            {t("soundLabel")}
+            <span className="tip-mark" aria-hidden="true">?</span>
+          </label>
+          <select
+            value={skipSeparation ? "original" : soundMode}
+            onChange={(e) => setSoundMode(e.target.value as SoundMode)}
+            disabled={isRunning || skipSeparation}
+          >
+            {SOUND_MODES.map((m) => (
+              <option key={m} value={m}>{t(SOUND_LABEL[m])}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="field-group">
@@ -1673,26 +1738,6 @@ function App() {
             disabled={isRunning}
           />
           {t("duetLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
-        </label>
-        <label className="checkbox-line" title={t("backtrackHint")}>
-          <input
-            type="checkbox"
-            checked={backtrack}
-            onChange={(e) => setBacktrack(e.target.checked)}
-            disabled={isRunning}
-          />
-          {t("backtrackLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
-        </label>
-        <label className="checkbox-line" title={t("keepHarmoniesHint")}>
-          <input
-            type="checkbox"
-            checked={backtrack && keepHarmonies}
-            onChange={(e) => setKeepHarmonies(e.target.checked)}
-            disabled={isRunning || !backtrack}
-          />
-          {t("keepHarmoniesLabel")}
           <span className="tip-mark" aria-hidden="true">?</span>
         </label>
         <label className="checkbox-line" title={t("skipSeparationHint")}>

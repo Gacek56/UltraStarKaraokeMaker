@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { APP_SHORT_NAME } from "../app/appName";
 import BackupDialog, { type BackupInfo } from "../app/BackupDialog";
 import { backupLabel } from "../app/backupLabel";
+import { songLyrics } from "./songLyrics";
 import { readBackupPref, storeBackupPref } from "./reviewPrefs";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -131,6 +132,12 @@ interface Props {
     artist: string;
     title: string;
     sourceUrl: string | null;
+    outDir: string;
+    lyrics: string;
+    syncedLyrics: string | null;
+    duet: boolean;
+    language: string | null;
+    hasVideo: boolean;
   }) => void;
 }
 
@@ -139,11 +146,11 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
   const [song, setSong] = useState<USSong | null>(null);
   const [audioPath, setAudioPath] = useState<string | null>(null);
   const [vocalsPath, setVocalsPath] = useState<string | null>(null);
+  const [vocalsIsOriginal, setVocalsIsOriginal] = useState(false);
   // Lyric timing table: the package's original .lrc, whether the panel is
   // open, and the times the user typed (kept here so closing the panel does
   // not throw the typing away).
   const [syncedLyrics, setSyncedLyrics] = useState<string | null>(null);
-  const [sourceUrl, setSourceUrl] = useState<string | null>(null);
   const [showTiming, setShowTiming] = useState(false);
   const [lyricFixes, setLyricFixes] = useState<Record<number, string>>({});
   // Linhas já resolvidas pelo usuário (índice da linha no .lrc): tempo
@@ -360,8 +367,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         setSong(data.song);
         setAudioPath(data.audioPath);
         setVocalsPath(data.vocalsPath);
+        setVocalsIsOriginal(!!data.vocalsIsOriginal);
         setSyncedLyrics(data.syncedLyrics ?? null);
-        setSourceUrl(data.sourceUrl ?? null);
         if (!data.audioPath && data.vocalsPath) setAudioChoice("vocals");
         // enquadra o início da música (primeira nota - 1s)
         if (data.song.notes.length > 0) {
@@ -1797,8 +1804,25 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       const ok = await ask(t("revConfirmDiscard"), { title: APP_SHORT_NAME });
       if (!ok) return;
     }
-    onSendToForm({ artist: s0.artist, title: s0.title, sourceUrl });
-  }, [onSendToForm, dirty, sourceUrl, t]);
+    // From disk: what goes to the form are the SAVED corrections.
+    try {
+      const data = await invoke<ReviewData>("load_song", { outDir, lang });
+      const s = data.song;
+      onSendToForm({
+        artist: s.artist,
+        title: s.title,
+        sourceUrl: data.sourceUrl,
+        outDir,
+        lyrics: songLyrics(s),
+        syncedLyrics: data.syncedLyrics,
+        duet: !!s.duet,
+        language: s.language,
+        hasVideo: !!s.video_filename,
+      });
+    } catch (err) {
+      setActionError(typeof err === "string" ? err : t("revLoadError"));
+    }
+  }, [onSendToForm, dirty, outDir, lang, t]);
 
   // Para a reprodução - a tabela de tempos usa o mesmo botão pra tocar e parar.
   const pausePlayback = useCallback(() => {
@@ -3065,7 +3089,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
             title={t("revListenTitle")}
           >
             <option value="mix">{t("revListenMix")}</option>
-            <option value="vocals">{t("revListenVocals")}</option>
+            <option value="vocals">{t(vocalsIsOriginal ? "revListenOriginal" : "revListenVocals")}</option>
           </select>
         )}
         <label className="checkbox-line" title={t("revDuetHint")}>

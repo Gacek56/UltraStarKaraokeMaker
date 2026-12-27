@@ -29,6 +29,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .audio_files import HARMONIES, INSTRUMENTAL, audio_info, org_files
 from .beatgrid import BeatGrid
 from .build_song import detect_melisma_notes, fold_octave_outliers_to_context, snap_octave_outliers
 from .i18n import set_ui_lang, t
@@ -288,6 +289,12 @@ def resolve_package_vocal_audio(out_dir: Path, song_dict: dict) -> Path | None:
     if mp3_fn:
         cand = out_dir / mp3_fn
         if cand.is_file():
+            # mod. PL: a game file without the voice is useless here; the [ORG]
+            # copy has it (unless the game file is in another key).
+            kind, shift = audio_info(cand, mp3_fn)
+            orgs = org_files(out_dir)
+            if kind in (INSTRUMENTAL, HARMONIES) and not shift and orgs:
+                return orgs[0]
             return cand
     return None
 

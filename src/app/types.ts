@@ -1,5 +1,7 @@
 // Tipos da tela principal compartilhados entre App.tsx e src/app/.
 
+import type { SoundMode } from "./sound";
+
 export type SourceMode = "youtube" | "file";
 
 export interface PipelineResult {
@@ -19,6 +21,8 @@ export interface PipelineResult {
   suspectLines?: { startS: number; text: string }[];
   linesTotal?: number;
   // Idioma da voz diferente do escolhido (D3). Ausente sem auto-transcrição.
+  // What the game plays (set by the interface). mod. PL
+  sound?: SoundMode;
   langWarning?: { chosen: string; detected: string; pct: number } | null;
 }
 

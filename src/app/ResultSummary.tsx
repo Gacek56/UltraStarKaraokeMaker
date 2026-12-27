@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useI18n } from "../i18n";
+import { SOUND_LABEL } from "./sound";
 import type { PipelineResult } from "./types";
 
 // Quantas linhas suspeitas o resumo do fim da geração lista (o resto fica na Revisão).
@@ -89,6 +90,9 @@ export default function ResultSummary({ result }: { result: PipelineResult }) {
             {result.suspectLines.length > SUSPECT_INDEX_MAX &&
               t("resultSuspectMore", { n: result.suspectLines.length - SUSPECT_INDEX_MAX })}
           </div>
+        )}
+        {result.sound && (
+          <p className="metadata-summary">{t("resultSound", { kind: t(SOUND_LABEL[result.sound]) })}</p>
         )}
         <p className="result-paths">
           <span className="path-line" title={result.txtPath}>{result.txtPath}</span>

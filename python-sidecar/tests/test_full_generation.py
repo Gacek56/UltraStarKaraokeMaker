@@ -131,6 +131,10 @@ def test_job_reaches_the_finished_song(stages, options, ui_lang):
         assert any(n.endswith(" w gó") for n in notes), notes  # "w" shares the next note
         assert any(n.split(" ", 4)[4].strip() == "nig" for n in notes), notes
 
+    # the original stays in the folder; generating again does not copy it twice
+    assert [p.name for p in out.glob("*[[]ORG]*")] == ["Zespoł - Test [ORG].ogg"]
+    assert "Oryginał z wokalem" in log or "Original with vocals" in log
+
     # the messages that used to be fixed in Portuguese, in the right language
     key_msg = "Wykryta tonacja" if ui_lang == "pl" else "Musical key detected"
     assert key_msg in log
@@ -148,3 +152,17 @@ def test_failed_job_reports_the_error(stages, monkeypatch):
     server._run_one(dict(url="x", lyrics_path=str(lyrics), title="T", artist="A", out_dir=str(out)))
     status = json.loads((out / "_job_status.json").read_text(encoding="utf-8"))
     assert status == {"status": "error", "message": "no internet"}
+
+
+def test_generating_from_the_kept_original(stages):
+    out = stages / "out"
+    lyrics = stages / "lyrics.txt"
+    lyrics.write_text("\n".join(LINES), encoding="utf-8")
+    job = dict(lyrics_path=str(lyrics), title="Test", artist="Zespół", language="pl", out_dir=str(out))
+    link = "https://www.youtube.com/watch?v=x"
+    server._run_one(dict(job, url=link))
+    org = out / "Zespoł - Test [ORG].ogg"
+    server._run_one(dict(job, file=str(org), origin_url=link))
+    assert json.loads((out / "_job_status.json").read_text(encoding="utf-8")) == {"status": "ok"}
+    assert len(list(out.glob("*[[]ORG]*"))) == 1
+    assert json.loads((out / "song_data.json").read_text(encoding="utf-8"))["audio_url"] == link

@@ -109,6 +109,7 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "code_missing" => if en { "Sidecar code not found in the app resources (reinstall USKMaker)." } else { "Brak kodu modułu AI w zasobach programu (zainstaluj USKMaker ponownie)." },
         "localappdata" => if en { "Couldn't locate the user data folder (LOCALAPPDATA on Windows, HOME on Linux is not set)." } else { "Nie udało się znaleźć folderu danych użytkownika (brak LOCALAPPDATA w Windows lub HOME w Linuksie)." },
         "env_not_setup" => if en { "The AI environment isn't set up yet. Click the button below to download the required components." } else { "Środowisko AI nie jest jeszcze skonfigurowane. Kliknij przycisk poniżej, żeby pobrać potrzebne składniki." },
+        "song_audio" => if en { "The sound of the song could not be processed: {err}" } else { "Nie udało się przetworzyć dźwięku piosenki: {err}" },
         "save_backup_failed" => if en { "The backup copy of '{path}' could not be made: {err}
 Nothing was changed on disk." } else { "Nie udało się zrobić kopii zapasowej '{path}': {err}
 Nic nie zostało zmienione na dysku." },
@@ -217,6 +218,9 @@ fn fold_to_ascii(s: &str) -> String {
 struct PipelineInput {
     youtube_url: Option<String>,
     file_path: Option<String>,
+    /// Link the file came from, when it is the [ORG] copy of a finished song.
+    #[serde(default)]
+    origin_url: Option<String>,
     lyrics_text: String,
     /// Letra sincronizada .lrc (LRCLIB), opcional. Quando presente, o sidecar
     /// usa os tempos de início de linha como âncoras no alinhamento.
@@ -804,6 +808,7 @@ async fn run_pipeline(
         "strict_lrc": input.strict_lrc,
         "verify_alignment": input.verify_alignment,
         "skip_separation": input.skip_separation,
+        "origin_url": input.origin_url,
         "audio_format": input.audio_format,
         "max_video_resolution": input.max_video_resolution,
         "yt_cookies_browser": input.yt_cookies_browser,
@@ -1264,6 +1269,8 @@ fn main() {
             package::analyze_package,
             package::scan_library,
             tools::fetch_package_assets,
+            tools::list_song_audio,
+            tools::rebuild_song_audio,
             package::load_song,
             package::save_song,
             backups::list_song_backups,

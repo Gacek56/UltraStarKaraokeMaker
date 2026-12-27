@@ -27,6 +27,8 @@ pub struct ReviewData {
     /// Stem vocal isolado (se a pasta _work foi mantida) - ouvir só a voz
     /// facilita muito conferir o timing das sílabas.
     vocals_path: Option<String>,
+    /// `vocals_path` is the full [ORG] recording, not a separated voice.
+    vocals_is_original: bool,
     out_dir: String,
     /// Conteúdo bruto do _synced_lyrics.lrc do pacote (LRCLIB), se existir -
     /// a tabela "Tempos da letra" compara esses tempos com o que a IA mediu.
@@ -225,6 +227,27 @@ fn read_source_url(dir: &Path) -> Option<String> {
     None
 }
 
+/// Newest "[ORG]" recording of the folder (see pipeline/audio_files.py): the
+/// dated names sort after the plain one.
+fn org_audio(dir: &Path) -> Option<PathBuf> {
+    let tail = |p: &Path| {
+        let stem = p.file_stem()?.to_str()?.to_uppercase();
+        stem.rfind("[ORG]").map(|i| stem[i..].to_string())
+    };
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            p.is_file()
+                && ["mp3", "ogg", "m4a", "opus", "wav", "flac", "aac", "wma"].contains(&ext.as_str())
+                && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('_'))
+                && tail(p).is_some()
+        })
+        .max_by_key(|p| tail(p))
+}
+
 /// Charts `.txt` da pasta (têm #BPM; leia-me e auxiliares "_*" ficam fora), com
 /// os "[DUET]" por último: em pacote antigo com os dois, o atual é o sem sufixo
 /// (issue #56).
@@ -348,17 +371,32 @@ pub fn load_song(out_dir: String, lang: String) -> Result<ReviewData, String> {
         }
     }
 
+    // mod. PL: no separated voice left - the [ORG] copy at least lets the user
+    // hear the singing while correcting a song whose sound is instrumental.
+    let mut vocals_is_original = false;
+    if vocals_path.is_none() {
+        if let Some(org) = org_audio(&dir) {
+            vocals_is_original = audio_path.as_deref() != Some(&*org.to_string_lossy());
+            if vocals_is_original {
+                vocals_path = Some(org.to_string_lossy().to_string());
+            }
+        }
+    }
+
     // Letra sincronizada original do pacote: usada só para leitura, na tabela
     // de conferência de tempos. Ausência não é erro.
     let synced_lyrics = std::fs::read_to_string(dir.join("_synced_lyrics.lrc")).ok();
+
+    let source_url = read_source_url(&dir).or_else(|| song.audio_url.clone());
 
     Ok(ReviewData {
         song,
         audio_path,
         vocals_path,
+        vocals_is_original,
         out_dir: dir.to_string_lossy().to_string(),
         synced_lyrics,
-        source_url: read_source_url(&dir),
+        source_url,
     })
 }
 

@@ -154,6 +154,7 @@ def _run_one(job: dict) -> None:
                     strict_lrc=job.get("strict_lrc", False),
                     verify_alignment=job.get("verify_alignment"),
                     skip_separation=job.get("skip_separation", False),
+                    origin_url=job.get("origin_url"),
                 )
             status_path.write_text(json.dumps({"status": "ok"}), encoding="utf-8")
         except Exception as e:

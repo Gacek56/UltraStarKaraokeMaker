@@ -135,7 +135,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Instalar o mínimo para os testes de lógica
-        run: pip install pytest numpy pyphen rich soundfile librosa num2words requests mutagen pillow Unidecode swift-f0==0.2.0
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install pytest numpy pyphen rich soundfile librosa num2words requests mutagen pillow Unidecode swift-f0==0.2.0
       - name: pytest
         working-directory: python-sidecar
         # Só os módulos de lógica pura: os demais importam a pilha de IA
@@ -149,4 +151,5 @@ jobs:
             tests/test_syllabify_logic.py \
             tests/test_syllabify_pl.py \
             tests/test_full_generation.py \
+            tests/test_song_audio.py \
             -v

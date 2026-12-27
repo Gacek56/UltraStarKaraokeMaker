@@ -57,6 +57,8 @@ export interface ReviewData {
   song: USSong;
   audioPath: string | null;
   vocalsPath: string | null;
+  /** vocalsPath is the full [ORG] recording, not a separated voice. */
+  vocalsIsOriginal?: boolean;
   outDir: string;
   /** Raw _synced_lyrics.lrc of the package, when the package still has one. */
   syncedLyrics: string | null;

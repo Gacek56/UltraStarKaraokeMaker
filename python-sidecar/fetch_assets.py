@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -30,6 +31,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from pipeline.download import download_background_video  # noqa: E402
+from pipeline.i18n import set_ui_lang, t  # noqa: E402
 from pipeline.metadata import fetch_metadata  # noqa: E402
 from pipeline.proc_utils import ensure_ffmpeg_on_path  # noqa: E402
 
@@ -110,6 +112,7 @@ def _update_json(d: Path, field: str, name: str) -> None:
 
 
 def main() -> int:
+    set_ui_lang(os.environ.get("USKMAKER_LANG"))
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--title", required=True)
@@ -152,16 +155,16 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
                 _upsert_header(txt, "COVER", cover_out.name) if txt else None
                 _update_json(d, "cover_filename", cover_out.name)
             elif "cover" in want:
-                result["errors"].append("cover: não encontrada")
+                result["errors"].append(t("assets.no_cover"))
             if "bg" in want:
                 if meta.background_path and Path(meta.background_path).exists():
                     result["bg"] = bg_out.name
                     _upsert_header(txt, "BACKGROUND", bg_out.name) if txt else None
                     _update_json(d, "background_filename", bg_out.name)
                 else:
-                    result["errors"].append("bg: não encontrado (requer FANARTTV_API_KEY)")
+                    result["errors"].append(t("assets.no_bg"))
         except Exception as e:  # noqa: BLE001
-            result["errors"].append(f"cover/bg: {e}")
+            result["errors"].append(t("assets.failed_images", err=e))
 
     # Vídeo: clipe do YouTube por busca "artista título".
     if "video" in want:
@@ -181,9 +184,9 @@ def _download(d: Path, artist: str, title: str, want: set, base: str,
                 if got_url:
                     _update_json(d, "video_url", got_url)
             else:
-                result["errors"].append("video: nenhum clipe encontrado")
+                result["errors"].append(t("assets.no_video"))
         except Exception as e:  # noqa: BLE001
-            result["errors"].append(f"video: {e}")
+            result["errors"].append(t("assets.failed_video", err=e))
 
 
 if __name__ == "__main__":

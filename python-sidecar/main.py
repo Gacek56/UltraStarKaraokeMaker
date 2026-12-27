@@ -52,6 +52,9 @@ from pipeline.align import (
     count_singer_tagged_lines,
     unmeasured_count,
 )
+from pipeline.audio_files import (
+    HARMONIES, INSTRUMENTAL, ORG, ORIGINAL, VOCALS, is_same_recording, new_org_path, org_files, tag_args,
+)
 from pipeline.beatgrid import detect_bpm, detect_musical_key
 from pipeline.build_song import build_song
 from pipeline.download import download_background_video, get_source_audio
@@ -458,7 +461,8 @@ _MP3_QUALITY_FALLBACK = 2  # V2, se algum dia surgir um 3º nível não mapeado
 
 
 def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
-                   quality: int = 6, pitch_semitones: int = 0) -> None:
+                   quality: int = 6, pitch_semitones: int = 0,
+                   kind: str | None = None, total_shift: int | None = None) -> None:
     """
     Converte um .wav para .ogg (Vorbis) ou .mp3 (LAME) via ffmpeg, conforme
     audio_format. quality é a escala do VORBIS (0-10, maior=melhor); quando
@@ -468,6 +472,10 @@ def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
     pitch_semitones != 0 transpõe o áudio N semitons PRESERVANDO o tempo, via
     filtro rubberband (phase-vocoder de boa qualidade). Usado no "tom fixo":
     o pacote sai num tom diferente do original. Shift grande (>±4) degrada.
+
+    mod. PL: `kind` writes what the file is (audio_files.py) as a tag;
+    `total_shift` is its transposition from the original recording, when that
+    is not the shift applied here.
     """
     cmd = [ffmpeg_exe(), "-y", "-i", str(source_wav)]
     if pitch_semitones:
@@ -479,6 +487,8 @@ def convert_audio(source_wav: Path, dest: Path, audio_format: str = "ogg",
         cmd += ["-c:a", "libmp3lame", "-q:a", str(mp3_q)]
     else:
         cmd += ["-c:a", "libvorbis", "-q:a", str(quality)]
+    if kind:
+        cmd += tag_args(kind, pitch_semitones if total_shift is None else total_shift)
     cmd += [str(dest)]
     run_subprocess(cmd)
 
@@ -1106,6 +1116,7 @@ def run_pipeline(
     strict_lrc: bool = False,
     verify_alignment: bool | None = None,
     skip_separation: bool = False,
+    origin_url: str | None = None,
 ):
     global _debug_log_path
 
@@ -1165,6 +1176,8 @@ def run_pipeline(
         console.print(t("main.video_downloaded" if url else "main.video_local", path=source.video_path))
 
     audio_url = url if url and (url.startswith("http://") or url.startswith("https://")) else None
+    # Generated again from the [ORG] copy in the folder: the link is still known.
+    song_url = audio_url or origin_url
     resolved_video_url = None
     if with_video and audio_url:
         resolved_video_url = audio_url
@@ -1418,8 +1431,9 @@ def run_pipeline(
         try:
             vocals_filename = f"{file_base} [VOC].{audio_format}"
             instrumental_filename = f"{file_base} [INSTR].{audio_format}"
-            convert_audio(stems.vocals, out_path / vocals_filename, audio_format=audio_format)
-            convert_audio(stems.instrumental, out_path / instrumental_filename, audio_format=audio_format)
+            convert_audio(stems.vocals, out_path / vocals_filename, audio_format=audio_format, kind=VOCALS)
+            convert_audio(stems.instrumental, out_path / instrumental_filename, audio_format=audio_format,
+                          kind=INSTRUMENTAL)
             console.print(t("main.stems_ok", vocals=vocals_filename,
                             instrumental=instrumental_filename))
         except Exception as e:
@@ -1456,7 +1470,7 @@ def run_pipeline(
         cover_filename=cover_filename,
         video_filename=video_filename,
         background_filename=background_filename,
-        audio_url=audio_url,
+        audio_url=song_url,
         video_url=resolved_video_url,
         cover_url=metadata.cover_url,
         video_gap=video_gap,
@@ -1498,6 +1512,20 @@ def run_pipeline(
     # fonte. Alinhamento/pitch usam o VOCAL e não são afetados. A qualidade é a
     # da separação do Demucs (nunca perfeita - pode sobrar resíduo de voz).
     audio_src = stems.instrumental if backtrack else source.audio_wav
+    sound_kind = INSTRUMENTAL if backtrack else ORIGINAL
+
+    # mod. PL: the original recording always stays in the folder as "[ORG]",
+    # so the sound can be rebuilt (and the song generated again) without a new
+    # download. Never overwritten; the same recording is not copied twice.
+    try:
+        # (a voice-only input is not an original "with vocals and music")
+        if not skip_separation and not any(is_same_recording(source.audio_wav, p) for p in org_files(out_path)):
+            org_path = new_org_path(out_path, file_base, f".{audio_format}")
+            convert_audio(source.audio_wav, org_path, audio_format=audio_format, kind=ORIGINAL)
+            console.print(t("main.org_ok", path=org_path))
+    except Exception as e:
+        debug_log(f"Falha ao salvar a cópia {ORG} (ignorada): {e}")
+        console.print(t("main.org_fail", err=e))
 
     # Harmonias de volta (opt-in): o Demucs tira TODA voz, inclusive o apoio.
     # Aqui um segundo modelo separa voz principal de apoio DENTRO do stem
@@ -1511,6 +1539,7 @@ def run_pipeline(
             mixed = work_path / "instrumental_com_harmonias.wav"
             mix_backing_into_instrumental(stems.instrumental, backing, mixed)
             audio_src = mixed
+            sound_kind = HARMONIES
             debug_log(f"HARMONIAS - concluído. fonte do áudio final: {mixed}")
             console.print(t("main.harmonies_ok"))
         except Exception as e:
@@ -1519,7 +1548,8 @@ def run_pipeline(
 
     debug_log(f"Convertendo áudio final para .ogg (backtrack={backtrack}, transpose={transpose}, fonte={audio_src})")
     final_audio_dest = out_path / final_audio_name
-    convert_audio(audio_src, final_audio_dest, audio_format=audio_format, pitch_semitones=transpose)
+    convert_audio(audio_src, final_audio_dest, audio_format=audio_format, pitch_semitones=transpose,
+                  kind=sound_kind)
     console.print(t(
         "main.audio_converted",
         instr=t("main.audio_tag_instrumental") if backtrack else "",

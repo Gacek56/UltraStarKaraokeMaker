@@ -874,4 +874,48 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pl": "Nie znaleziono wokalu piosenki w {path}",
         "en": "Vocal audio not found in {path}",
     },
+    "main.org_ok": {
+        "pl": "[green]OK[/green] Oryginał z wokalem zapisany w folderze piosenki: {path}",
+        "en": "[green]OK[/green] Original with vocals kept in the song folder: {path}",
+    },
+    "main.org_fail": {
+        "pl": "[yellow]UWAGA[/yellow] Nie udało się zapisać kopii oryginału z wokalem: {err}. Piosenka jest w porządku.",
+        "en": "[yellow]WARNING[/yellow] Could not keep a copy of the original with vocals: {err}. The song is fine.",
+    },
+    "audio.no_chart": {
+        "pl": "W folderze {path} nie ma pliku .txt piosenki.",
+        "en": "There is no song .txt in {path}.",
+    },
+    "audio.no_source": {
+        "pl": "Nie znaleziono pliku źródłowego: {path}",
+        "en": "Source file not found: {path}",
+    },
+    "audio.no_voice": {
+        "pl": "W pliku {file} nie ma pełnego oryginału z wokalem, więc nie można z niego przebudować dźwięku. Wybierz inne źródło.",
+        "en": "{file} is not the full original with vocals, so the sound cannot be rebuilt from it. Pick another source.",
+    },
+    "audio.locked": {
+        "pl": "Nie można podmienić pliku {file}, bo używa go inny program (np. gra). Zamknij go i spróbuj ponownie.",
+        "en": "{file} cannot be replaced because another program (such as the game) is using it. Close it and try again.",
+    },
+    "assets.no_cover": {
+        "pl": "Nie znaleziono okładki. Program szuka jej po wykonawcy i tytule.",
+        "en": "No cover found. The program looks for it by artist and title.",
+    },
+    "assets.no_bg": {
+        "pl": "Nie znaleziono tła (wymaga klucza FANARTTV_API_KEY).",
+        "en": "No background found (needs a FANARTTV_API_KEY).",
+    },
+    "assets.no_video": {
+        "pl": "Nie znaleziono teledysku.",
+        "en": "No music video found.",
+    },
+    "assets.failed_images": {
+        "pl": "Nie udało się pobrać okładki lub tła: {err}",
+        "en": "Could not download the cover or the background: {err}",
+    },
+    "assets.failed_video": {
+        "pl": "Nie udało się pobrać teledysku: {err}",
+        "en": "Could not download the music video: {err}",
+    },
 }

@@ -103,7 +103,7 @@ FULL = dict(with_stems=True, backtrack=True, keep_harmonies=True, yarg_export=Tr
             romanize=True, clean_work=True, transpose=2, bg_video=True, verify_alignment=True)
 
 
-@pytest.mark.parametrize("ui_lang", ["pl", "en"])
+@pytest.mark.parametrize("ui_lang", ["pl", "en", "pt"])
 @pytest.mark.parametrize("options", [
     {}, {"aligner": "whisper"}, {"bpm": 120.0}, {"lyrics": ""}, FULL,
 ], ids=["default", "whisper", "manual-bpm", "no-lyrics", "all-options"])
@@ -133,11 +133,13 @@ def test_job_reaches_the_finished_song(stages, options, ui_lang):
 
     # the original stays in the folder; generating again does not copy it twice
     assert [p.name for p in out.glob("*[[]ORG]*")] == ["Zespoł - Test [ORG].ogg"]
-    assert "Oryginał z wokalem" in log or "Original with vocals" in log
+    assert "Oryginał z wokalem" in log or "Original with vocals" in log or "Original com voz" in log
 
     # the messages that used to be fixed in Portuguese, in the right language
-    key_msg = "Wykryta tonacja" if ui_lang == "pl" else "Musical key detected"
+    key_msg = {"pl": "Wykryta tonacja", "en": "Musical key detected", "pt": "Tom musical detectado"}[ui_lang]
     assert key_msg in log
+    if ui_lang == "pt":
+        return
     for leftover in ("Etapa ", "Aviso", "letra", "Falha", "detectado", "não "):
         assert leftover not in log, leftover
 

@@ -35,20 +35,20 @@ def _idioma_limpo():
     inglês vazaria para os outros arquivos de teste (ex.: os de download, que
     conferem as frases em português).
     """
-    set_ui_lang("pl")
+    set_ui_lang("pt")
     yield
-    set_ui_lang("pl")
+    set_ui_lang("pt")
 
 
 # ---------------------------------------------------------------------------
 # t() e o idioma corrente
 # ---------------------------------------------------------------------------
 
-def test_default_is_polish():
+def test_default_e_portugues():
     """Sem ninguém pedir nada, o log é o de sempre (CLI e app antigo)."""
-    assert i18n.DEFAULT_LANG == "pl"
-    assert get_ui_lang() == "pl"
-    assert t("main.step3") == "[bold cyan]Krok 3/6 — Wykrywanie BPM"
+    assert i18n.DEFAULT_LANG == "pt"
+    assert get_ui_lang() == "pt"
+    assert t("main.step3") == "[bold cyan]Etapa 3/6 — Detectando BPM"
 
 
 def test_ingles_quando_pedido():
@@ -58,7 +58,7 @@ def test_ingles_quando_pedido():
 
 
 def test_campos_formatados_com_especificador():
-    set_ui_lang("pl")
+    set_ui_lang("pt")
     assert t("main.bpm_ok", bpm=123.456).startswith("[green]OK[/green] BPM: 123.46 ")
     set_ui_lang("en")
     assert t("main.audio_tag_tone", n=2) == "(KEY +2) "
@@ -66,8 +66,8 @@ def test_campos_formatados_com_especificador():
 
 
 @pytest.mark.parametrize("entrada,esperado", [
-    ("pl", "pl"), ("en", "en"), ("EN", "en"), ("pl-PL", "pl"), ("pt", "pl"), ("en_US", "en"),
-    ("es", "pl"), ("", "pl"), (None, "pl"), ("  en  ", "en"),
+    ("pt", "pt"), ("en", "en"), ("EN", "en"), ("pt-BR", "pt"), ("en_US", "en"),
+    ("pl", "pl"), ("pl-PL", "pl"), ("es", "pt"), ("", "pt"), (None, "pt"), ("  en  ", "en"),
 ])
 def test_normaliza_idioma(entrada, esperado):
     assert normalize_lang(entrada) == esperado
@@ -77,7 +77,7 @@ def test_normaliza_idioma(entrada, esperado):
 
 def test_idioma_desconhecido_cai_no_portugues():
     set_ui_lang("fr")
-    assert t("main.step1") == MESSAGES["main.step1"]["pl"]
+    assert t("main.step1") == MESSAGES["main.step1"]["pt"]
 
 
 def test_chave_inexistente_devolve_a_chave_sem_quebrar():
@@ -86,7 +86,7 @@ def test_chave_inexistente_devolve_a_chave_sem_quebrar():
 
 
 def test_chave_sem_o_idioma_cai_no_portugues(monkeypatch):
-    monkeypatch.setitem(MESSAGES, "teste.so_pt", {"pl": "só pt {n}"})
+    monkeypatch.setitem(MESSAGES, "teste.so_pt", {"pt": "só pt {n}"})
     set_ui_lang("en")
     assert t("teste.so_pt", n=1) == "só pt 1"
 
@@ -115,27 +115,27 @@ _RICH_TAG = re.compile(rf"\[/?{_STYLE_WORDS}(?:\s+{_STYLE_WORDS})*\]|\[/\]")
 @pytest.mark.parametrize("key", sorted(MESSAGES))
 def test_toda_chave_tem_pt_e_en(key):
     entry = MESSAGES[key]
-    assert set(entry) == {"pl", "en"}, key
-    assert entry["pl"].strip() and entry["en"].strip(), key
+    assert set(entry) == {"pt", "en", "pl"}, key
+    assert all(entry[lang].strip() for lang in ("pt", "en", "pl")), key
 
 
 @pytest.mark.parametrize("key", sorted(MESSAGES))
 def test_mesmos_campos_nos_dois_idiomas(key):
     entry = MESSAGES[key]
-    assert _campos(entry["pl"]) == _campos(entry["en"]), key
+    assert _campos(entry["pt"]) == _campos(entry["en"]) == _campos(entry["pl"]), key
 
 
 @pytest.mark.parametrize("key", sorted(MESSAGES))
 def test_marcacao_rich_identica_nos_dois_idiomas(key):
     """Só a palavra muda: [yellow]AVISO[/yellow] vira [yellow]WARNING[/yellow]."""
     entry = MESSAGES[key]
-    assert _RICH_TAG.findall(entry["pl"]) == _RICH_TAG.findall(entry["en"]), key
+    assert _RICH_TAG.findall(entry["pt"]) == _RICH_TAG.findall(entry["en"]) == _RICH_TAG.findall(entry["pl"]), key
 
 
 @pytest.mark.parametrize("key", sorted(MESSAGES))
 def test_formata_nos_dois_idiomas_com_valores_de_exemplo(key):
     """Todo molde formata sem erro (pega '{' solto e especificador inválido)."""
-    for lang in ("pl", "en"):
+    for lang in ("pt", "en", "pl"):
         template = MESSAGES[key][lang]
         valores = {}
         for _, nome, spec, _ in string.Formatter().parse(template):
@@ -149,16 +149,16 @@ def test_prefixos_simples_sao_iguais_ou_traduzidos_de_forma_consistente():
     Prefixos de texto puro ([AVISO]/[WARNING], [OK], [INFO]...) - o en nunca
     pode sair com a palavra portuguesa, e [OK]/[INFO]/[BPM]/[DIAG] ficam iguais.
     """
-    mapa = {"[UWAGA]": ("[WARNING]", "[ATTENTION]")}
+    mapa = {"[AVISO]": "[WARNING]", "[ATENÇÃO]": "[ATTENTION]"}
     for key, entry in MESSAGES.items():
-        pt, en = entry["pl"], entry["en"]
+        pt, en = entry["pt"], entry["en"]
         for pt_word, en_word in mapa.items():
             if pt.startswith(pt_word):
                 assert en.startswith(en_word), key
         for same in ("[OK]", "[INFO]", "[BPM]", "[DIAG]", "[metadata]", "[download]"):
             if pt.startswith(same):
                 assert en.startswith(same), key
-        assert "UWAGA" not in en and "AVISO" not in pt, key
+        assert "AVISO" not in en and "ATENÇÃO" not in en, key
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +169,7 @@ def test_prefixos_simples_sao_iguais_ou_traduzidos_de_forma_consistente():
 _APP_STEP_RE = re.compile(r"(?:Krok|Etapa|Step)\s+(\d+)/(\d+)")
 
 
-@pytest.mark.parametrize("lang", ["pl", "en"])
+@pytest.mark.parametrize("lang", ["pt", "en", "pl"])
 def test_reguas_de_etapa_batem_com_a_regex_da_interface(lang):
     set_ui_lang(lang)
     for n in range(1, 7):
@@ -181,7 +181,7 @@ def test_reguas_de_etapa_batem_com_a_regex_da_interface(lang):
 def test_portugues_da_regua_continua_byte_a_byte():
     """App antigo (regex só com 'Etapa') + sidecar novo sem ui_lang = pt."""
     for n in range(1, 7):
-        assert re.search(r"Krok\s+(\d+)\/(\d+)", MESSAGES[f"main.step{n}"]["pl"])
+        assert re.search(r"Etapa\s+(\d+)\/(\d+)", MESSAGES[f"main.step{n}"]["pt"])
 
 
 # ---------------------------------------------------------------------------
@@ -192,14 +192,15 @@ def test_erro_de_download_sai_no_idioma_da_interface():
     from pipeline.download import _friendly_download_error
     set_ui_lang("en")
     assert "refused" in _friendly_download_error("HTTP Error 403: Forbidden").lower()
-    set_ui_lang("pl")
-    assert "odmówił" in _friendly_download_error("HTTP Error 403: Forbidden").lower()
+    set_ui_lang("pt")
+    assert "recusou" in _friendly_download_error("HTTP Error 403: Forbidden").lower()
 
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
 
 
+# mod. PL
 def test_every_call_passes_the_fields_of_its_message():
     """mod. PL: a field named `key` clashes with t()'s own argument and crashes
     the generation; a missing one shows the raw "{name}" to the user."""
@@ -209,7 +210,7 @@ def test_every_call_passes_the_fields_of_its_message():
     root = Path(__file__).resolve().parents[1]
     fields = lambda s: {n.split(".")[0].split("[")[0] for _, n, _, _ in string.Formatter().parse(s) if n}
     for name, langs in MESSAGES.items():
-        assert "key" not in fields(langs["pl"]) | fields(langs["en"]), name
+        assert "key" not in fields(langs["pt"]) | fields(langs["pl"]) | fields(langs["en"]), name
 
     checked = 0
     for path in [root / "main.py", root / "server.py", *(root / "pipeline").glob("*.py")]:

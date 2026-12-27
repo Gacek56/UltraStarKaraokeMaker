@@ -16,8 +16,11 @@
         "installMode": "perMachine",
         "languages": [
           "English",
-          "Polish"
+          "Polish",
+          "PortugueseBR"
         ],
+        "displayLanguageSelector": true,
+        "installerHooks": "nsis-hooks.nsh",
         "customLanguageFiles": {
           "Polish": "nsis-Polish.nsh"
         }
@@ -35,18 +38,20 @@
       "../python-sidecar/update_ytdlp.py",
       "../python-sidecar/read_video_info.py",
       "../python-sidecar/fetch_netease_lyrics.py",
+      "../python-sidecar/fetch_youtube_subs.py",
       "../python-sidecar/fetch_assets.py",
       "../python-sidecar/song_audio.py",
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
       "../python-sidecar/pipeline/*.py",
+      "../python-sidecar/pipeline/data/tunestudio/*",
       "../scripts/setup-sidecar.ps1",
       "../scripts/setup-sidecar.sh"
     ]
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {
@@ -62,7 +67,7 @@
   "app": {
     "windows": [
       {
-        "title": "USKMaker mod. PL based on 2.15.2",
+        "title": "USKMaker mod. PL based on 2.16.1",
         "width": 1280,
         "height": 900,
         "minWidth": 960,

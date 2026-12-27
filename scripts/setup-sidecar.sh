@@ -50,6 +50,17 @@ for arg in "$@"; do
     esac
 done
 
+# Messages in the interface language: the app passes USKMAKER_LANG
+# ("pt"/"en"/"pl"); by hand, the system language decides.
+UI_LANG="${USKMAKER_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}"
+T() {
+    case "$UI_LANG" in
+        pl*) printf '%s' "$2" ;;
+        pt*) printf '%s' "$3" ;;
+        *)   printf '%s' "$1" ;;
+    esac
+}
+
 # Cores SÓ em terminal. Quando o app roda o setup, a saída vai para um log que
 # a UI mostra linha a linha - códigos ANSI lá viram lixo na tela.
 if [[ -t 1 ]]; then
@@ -61,10 +72,15 @@ fi
 
 step() { printf '\n%s==> %s%s\n' "$C_CYAN" "$1" "$C_RESET"; }
 ok()   { printf '    %s[OK]%s %s\n' "$C_GREEN" "$C_RESET" "$1"; }
-warn() { printf '    %s[WARNING]%s %s\n' "$C_YELLOW" "$C_RESET" "$1"; }
+warn() { printf '    %s[%s]%s %s\n' "$C_YELLOW" "$(T WARNING UWAGA AVISO)" "$C_RESET" "$1"; }
+missing() { printf '    %s[%s]%s %s\n' "$C_RED" "$(T MISSING BRAK FALTA)" "$C_RESET" "$1"; }
+failed_import() {
+    printf '    %s[%s]%s import %s - %s\n' "$C_RED" "$(T FAILED BŁĄD ERRO)" "$C_RESET" "$1" \
+        "$(T "end of the traceback:" "koniec komunikatu błędu:" "fim da mensagem de erro:")"
+}
 info() { printf '    %s\n' "$1"; }
 fail() {
-    printf '\n%s[ERROR]%s %s\n' "$C_RED" "$C_RESET" "$1"
+    printf '\n%s[%s]%s %s\n' "$C_RED" "$(T ERROR BŁĄD ERRO)" "$C_RESET" "$1"
     exit 1
 }
 # Mostra o FIM de uma saída capturada (é onde mora a exceção de verdade num
@@ -76,11 +92,11 @@ show_tail() {
 }
 
 echo "${C_CYAN}=============================================${C_RESET}"
-echo "${C_CYAN} USKMaker - AI environment setup (Linux) ${C_RESET}"
+echo "${C_CYAN}$(T " USKMaker - AI environment setup (Linux) " " USKMaker mod. PL - konfiguracja środowiska AI (Linux) " " USKMaker mod. PL - configuração do ambiente de IA (Linux) ")${C_RESET}"
 echo "${C_CYAN}=============================================${C_RESET}"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-    fail "This script is for Linux (detected: $(uname -s)). On Windows use setup-sidecar.ps1."
+    fail "$(T "This script is for Linux (detected: $(uname -s)). On Windows use setup-sidecar.ps1." "Ten skrypt jest dla Linuksa (wykryto: $(uname -s)). W Windows użyj setup-sidecar.ps1." "Este script é para Linux (detectado: $(uname -s)). No Windows use setup-sidecar.ps1.")"
 fi
 
 # ---------------------------------------------------------------------------
@@ -91,7 +107,7 @@ if [[ -n "${XDG_DATA_HOME:-}" && "${XDG_DATA_HOME}" == /* ]]; then
 elif [[ -n "${HOME:-}" ]]; then
     USK_DIR="${HOME}/.local/share/USKMaker"
 else
-    fail "Neither XDG_DATA_HOME (absolute) nor HOME is set - cannot decide where to install."
+    fail "$(T "Neither XDG_DATA_HOME (absolute) nor HOME is set - cannot decide where to install." "Nie ustawiono XDG_DATA_HOME (ścieżka bezwzględna) ani HOME - nie wiadomo, gdzie instalować." "Nem XDG_DATA_HOME (absoluto) nem HOME estão definidos - não sei onde instalar.")"
 fi
 BIN_DIR="$USK_DIR/bin"
 VENV_DIR="$USK_DIR/venv"
@@ -107,7 +123,7 @@ trap cleanup EXIT
 # ---------------------------------------------------------------------------
 # 1. Localizar o código do sidecar (instalado junto do app, como resource)
 # ---------------------------------------------------------------------------
-step "Locating the sidecar code"
+step "$(T "Locating the sidecar code" "Szukam modułu AI" "Procurando o módulo de IA")"
 
 # Este script mora em .../scripts/ e o python-sidecar é a pasta IRMÃ (no app
 # instalado as duas ficam sob resources/_up_/, igual no Windows).
@@ -119,9 +135,9 @@ for cand in "$(dirname "$SCRIPT_DIR")/python-sidecar" "$SCRIPT_DIR/python-sideca
         break
     fi
 done
-[[ -n "$SIDECAR_DIR" ]] || fail "Could not find the python-sidecar folder next to this script ($SCRIPT_DIR). Run it from the USKMaker installation or repository."
+[[ -n "$SIDECAR_DIR" ]] || fail "$(T "Could not find the python-sidecar folder next to this script ($SCRIPT_DIR). Run it from the USKMaker installation or repository." "Obok skryptu ($SCRIPT_DIR) nie ma folderu python-sidecar. Uruchom go z folderu instalacji USKMaker lub z repozytorium." "Não encontrei a pasta python-sidecar ao lado deste script ($SCRIPT_DIR). Rode-o a partir da instalação do USKMaker ou do repositório.")"
 REQ_FILE="$SIDECAR_DIR/requirements.txt"
-ok "Sidecar at: $SIDECAR_DIR"
+ok "$(T "Sidecar at: $SIDECAR_DIR" "Moduł AI: $SIDECAR_DIR" "Módulo de IA: $SIDECAR_DIR")"
 
 # ---------------------------------------------------------------------------
 # 2. Checagens prévias do sistema (Linux)
@@ -130,7 +146,7 @@ ok "Sidecar at: $SIDECAR_DIR"
 # normal é o ffmpeg e o compilador virem da DISTRO - e instalar pacote de
 # sistema exige root, que um setup rodado por um botão do app não deve pedir.
 # Então só detectamos, ANTES de baixar gigabytes, e explicamos o comando.
-step "Checking system requirements"
+step "$(T "Checking system requirements" "Sprawdzam wymagania systemowe" "Verificando os requisitos do sistema")"
 
 PKG_MGR=""
 for pm in dnf apt-get pacman zypper; do
@@ -140,12 +156,12 @@ done
 # Dica de instalação por gerenciador. Argumentos: dnf apt pacman zypper.
 pkg_hint() {
     case "$PKG_MGR" in
-        dnf)     info "  Install it with:  sudo dnf install $1" ;;
-        apt-get) info "  Install it with:  sudo apt install $2" ;;
-        pacman)  info "  Install it with:  sudo pacman -S $3" ;;
-        zypper)  info "  Install it with:  sudo zypper install $4" ;;
+        dnf)     info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo dnf install $1" ;;
+        apt-get) info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo apt install $2" ;;
+        pacman)  info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo pacman -S $3" ;;
+        zypper)  info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo zypper install $4" ;;
         *)
-            info "  Install it with your distribution's package manager, e.g.:"
+            info "  $(T "Install it with your distribution's package manager, e.g.:" "Zainstaluj menedżerem pakietów swojej dystrybucji, np.:" "Instale com o gerenciador de pacotes da sua distribuição, por exemplo:")"
             info "    Fedora:        sudo dnf install $1"
             info "    Debian/Ubuntu: sudo apt install $2"
             info "    Arch:          sudo pacman -S $3"
@@ -161,13 +177,13 @@ PREFLIGHT_FAILED=0
 # de dependências, com um erro de build que não diz "falta o gcc" de um jeito
 # óbvio - depois de já ter baixado o torch inteiro. Melhor barrar aqui.
 if command -v cc >/dev/null 2>&1; then
-    ok "C compiler: $(command -v cc)"
+    ok "$(T "C compiler: $(command -v cc)" "Kompilator C: $(command -v cc)" "Compilador C: $(command -v cc)")"
 elif command -v gcc >/dev/null 2>&1; then
     # Sem `cc` no PATH, o setuptools não acharia o compilador sozinho.
     export CC=gcc
-    ok "C compiler: $(command -v gcc) (using CC=gcc)"
+    ok "$(T "C compiler: $(command -v gcc) (using CC=gcc)" "Kompilator C: $(command -v gcc) (używam CC=gcc)" "Compilador C: $(command -v gcc) (usando CC=gcc)")"
 else
-    printf '    %s[MISSING]%s A C compiler (cc/gcc) - required to build diffq (used by audio-separator).\n' "$C_RED" "$C_RESET"
+    missing "$(T "A C compiler (cc/gcc) - required to build diffq (used by audio-separator)." "Kompilator C (cc/gcc) - potrzebny do zbudowania diffq (używa go audio-separator)." "Um compilador C (cc/gcc) - necessário para compilar o diffq (usado pelo audio-separator).")"
     pkg_hint "gcc" "build-essential" "base-devel" "gcc"
     PREFLIGHT_FAILED=1
 fi
@@ -191,16 +207,16 @@ elif command -v ffmpeg >/dev/null 2>&1; then
 fi
 FFMPEG_PROBLEM=""
 if [[ -z "$FFMPEG_BIN" ]]; then
-    FFMPEG_PROBLEM="ffmpeg was not found on PATH - USKMaker needs it to process audio."
+    FFMPEG_PROBLEM="$(T "ffmpeg was not found on PATH - USKMaker needs it to process audio." "W PATH nie ma ffmpeg - USKMaker potrzebuje go do obróbki dźwięku." "O ffmpeg não está no PATH - o USKMaker precisa dele para processar o áudio.")"
 elif ! "$FFMPEG_BIN" -hide_banner -encoders 2>/dev/null | grep -q libvorbis; then
-    FFMPEG_PROBLEM="$FFMPEG_BIN has no libvorbis encoder - USKMaker writes the song audio as .ogg (Vorbis)."
+    FFMPEG_PROBLEM="$(T "$FFMPEG_BIN has no libvorbis encoder - USKMaker writes the song audio as .ogg (Vorbis)." "$FFMPEG_BIN nie ma kodera libvorbis - USKMaker zapisuje dźwięk piosenki jako .ogg (Vorbis)." "$FFMPEG_BIN não tem o codificador libvorbis - o USKMaker grava o áudio da música em .ogg (Vorbis).")"
 fi
 if [[ -z "$FFMPEG_PROBLEM" ]]; then
-    ok "ffmpeg with libvorbis: $FFMPEG_BIN"
+    ok "$(T "ffmpeg with libvorbis: $FFMPEG_BIN" "ffmpeg z libvorbis: $FFMPEG_BIN" "ffmpeg com libvorbis: $FFMPEG_BIN")"
 else
     warn "$FFMPEG_PROBLEM"
     pkg_hint "ffmpeg-free" "ffmpeg" "ffmpeg" "ffmpeg"
-    info "  (Not fatal for this setup - but no song can be generated until it is fixed.)"
+    info "$(T "  (Not fatal for this setup - but no song can be generated until it is fixed.)" "  (Konfiguracja może trwać dalej, ale bez tego nie wygenerujesz żadnej piosenki.)" "  (Não impede esta configuração - mas nenhuma música pode ser gerada até resolver isso.)")"
 fi
 
 # git: só se o requirements voltar a ter alguma linha "git+https://...". Hoje
@@ -209,9 +225,9 @@ fi
 # aqui, clara, e não no meio da instalação.
 if grep -Eq '^[[:space:]]*[^#[:space:]].*git\+' "$REQ_FILE"; then
     if command -v git >/dev/null 2>&1; then
-        ok "git: $(command -v git) (requirements.txt has git+ dependencies)"
+        ok "$(T "git: $(command -v git) (requirements.txt has git+ dependencies)" "git: $(command -v git) (requirements.txt zawiera zależności git+)" "git: $(command -v git) (o requirements.txt tem dependências git+)")"
     else
-        printf '    %s[MISSING]%s git - requirements.txt installs packages straight from git.\n' "$C_RED" "$C_RESET"
+        missing "$(T "git - requirements.txt installs packages straight from git." "git - requirements.txt instaluje pakiety prosto z git." "git - o requirements.txt instala pacotes direto do git.")"
         pkg_hint "git" "git" "git" "git"
         PREFLIGHT_FAILED=1
     fi
@@ -226,7 +242,7 @@ elif command -v wget >/dev/null 2>&1; then
 fi
 
 if [[ "$PREFLIGHT_FAILED" -ne 0 ]]; then
-    fail "Required system packages are missing (see above). Install them and run this setup again."
+    fail "$(T "Required system packages are missing (see above). Install them and run this setup again." "Brakuje wymaganych pakietów systemowych (patrz wyżej). Zainstaluj je i uruchom konfigurację ponownie." "Faltam pacotes do sistema (veja acima). Instale-os e rode a configuração de novo.")"
 fi
 
 # Baixa $1 para o arquivo $2. Devolve não-zero em falha (não aborta sozinho).
@@ -249,18 +265,18 @@ esac
 # ---------------------------------------------------------------------------
 if [[ "$UNATTENDED" -eq 0 && -t 0 ]]; then
     echo
-    info "This will install the USKMaker AI environment into:"
+    info "$(T "This will install the USKMaker AI environment into:" "Środowisko AI programu USKMaker zostanie zainstalowane w:" "O ambiente de IA do USKMaker será instalado em:")"
     info "  $USK_DIR"
-    info "It downloads several GB (PyTorch + AI libraries) and can take a while."
-    read -r -p "    Continue? [Y/n] " answer
+    info "$(T "It downloads several GB (PyTorch + AI libraries) and can take a while." "Pobierze kilka GB (PyTorch i biblioteki AI), co może chwilę potrwać." "Ele baixa vários GB (PyTorch + bibliotecas de IA) e pode demorar.")"
+    read -r -p "    $(T "Continue? [Y/n]" "Kontynuować? [T/n]" "Continuar? [S/n]") " answer
     case "${answer:-y}" in
-        [yY]*) ;;
-        *) echo "    Cancelled."; exit 1 ;;
+        [yYtTsS]*) ;;
+        *) echo "$(T "    Cancelled." "    Anulowano." "    Cancelado.")"; exit 1 ;;
     esac
 fi
 
-mkdir -p "$BIN_DIR" || fail "Could not create $BIN_DIR"
-TMP_DIR="$(mktemp -d "$USK_DIR/.setup-tmp.XXXXXX")" || fail "Could not create a temporary folder in $USK_DIR"
+mkdir -p "$BIN_DIR" || fail "$(T "Could not create $BIN_DIR" "Nie udało się utworzyć $BIN_DIR" "Não consegui criar $BIN_DIR")"
+TMP_DIR="$(mktemp -d "$USK_DIR/.setup-tmp.XXXXXX")" || fail "$(T "Could not create a temporary folder in $USK_DIR" "Nie udało się utworzyć folderu tymczasowego w $USK_DIR" "Não consegui criar uma pasta temporária em $USK_DIR")"
 
 # ---------------------------------------------------------------------------
 # 3. uv (não precisa de Python pré-existente - ele instala o Python 3.12)
@@ -268,28 +284,28 @@ TMP_DIR="$(mktemp -d "$USK_DIR/.setup-tmp.XXXXXX")" || fail "Could not create a 
 # Ordem de busca: PATH, depois <pasta de dados>/bin/uv, e só então baixa para
 # lá. O update_ytdlp.py procura o uv nos mesmos dois lugares (bin primeiro),
 # então o uv baixado aqui é o mesmo que o app usa para atualizar o yt-dlp.
-step "Setting up uv (Python/package manager)"
+step "$(T "Setting up uv (Python/package manager)" "Przygotowuję uv (menedżer Pythona i pakietów)" "Preparando o uv (gerenciador de Python e pacotes)")"
 
 UV=""
 if command -v uv >/dev/null 2>&1; then
     UV="$(command -v uv)"
-    ok "Using uv from PATH: $UV ($("$UV" --version 2>/dev/null || echo '?'))"
+    ok "$(T "Using uv from PATH: $UV ($("$UV" --version 2>/dev/null || echo '?'))" "Używam uv z PATH: $UV ($("$UV" --version 2>/dev/null || echo '?'))" "Usando o uv do PATH: $UV ($("$UV" --version 2>/dev/null || echo '?'))")"
 elif [[ -x "$BIN_DIR/uv" ]]; then
     UV="$BIN_DIR/uv"
-    ok "uv already exists in $BIN_DIR"
+    ok "$(T "uv already exists in $BIN_DIR" "uv jest już w $BIN_DIR" "O uv já está em $BIN_DIR")"
 else
-    [[ -n "$ARCH_TRIPLE" ]] || fail "No uv download for this CPU architecture ($(uname -m)). Install uv yourself (https://docs.astral.sh/uv/) and run again."
-    [[ -n "$DOWNLOADER" ]] || fail "Neither curl nor wget is installed, so uv cannot be downloaded. Install curl (or uv itself) and run again."
-    info "Downloading uv..."
+    [[ -n "$ARCH_TRIPLE" ]] || fail "$(T "No uv download for this CPU architecture ($(uname -m)). Install uv yourself (https://docs.astral.sh/uv/) and run again." "Nie ma uv do pobrania dla tego procesora ($(uname -m)). Zainstaluj uv samodzielnie (https://docs.astral.sh/uv/) i uruchom ponownie." "Não há download do uv para esta arquitetura ($(uname -m)). Instale o uv por conta própria (https://docs.astral.sh/uv/) e rode de novo.")"
+    [[ -n "$DOWNLOADER" ]] || fail "$(T "Neither curl nor wget is installed, so uv cannot be downloaded. Install curl (or uv itself) and run again." "Nie ma curl ani wget, więc nie można pobrać uv. Zainstaluj curl (albo samo uv) i uruchom ponownie." "Nem curl nem wget estão instalados, então não dá para baixar o uv. Instale o curl (ou o próprio uv) e rode de novo.")"
+    info "$(T "Downloading uv..." "Pobieram uv..." "Baixando o uv...")"
     uv_tgz="$TMP_DIR/uv.tar.gz"
     download "https://github.com/astral-sh/uv/releases/latest/download/uv-$ARCH_TRIPLE.tar.gz" "$uv_tgz" \
-        || fail "Failed to download uv."
-    tar -xzf "$uv_tgz" -C "$TMP_DIR" || fail "Failed to extract uv."
+        || fail "$(T "Failed to download uv." "Nie udało się pobrać uv." "Não consegui baixar o uv.")"
+    tar -xzf "$uv_tgz" -C "$TMP_DIR" || fail "$(T "Failed to extract uv." "Nie udało się rozpakować uv." "Não consegui extrair o uv.")"
     src_uv="$(find "$TMP_DIR" -type f -name uv | head -n 1)"
-    [[ -n "$src_uv" ]] || fail "uv was not found inside the downloaded archive."
-    install -m 755 "$src_uv" "$BIN_DIR/uv" || fail "Failed to copy uv into $BIN_DIR."
+    [[ -n "$src_uv" ]] || fail "$(T "uv was not found inside the downloaded archive." "W pobranym archiwum nie ma uv." "O uv não está dentro do arquivo baixado.")"
+    install -m 755 "$src_uv" "$BIN_DIR/uv" || fail "$(T "Failed to copy uv into $BIN_DIR." "Nie udało się skopiować uv do $BIN_DIR." "Não consegui copiar o uv para $BIN_DIR.")"
     UV="$BIN_DIR/uv"
-    ok "uv installed in $BIN_DIR ($("$UV" --version 2>/dev/null || echo '?'))"
+    ok "$(T "uv installed in $BIN_DIR ($("$UV" --version 2>/dev/null || echo '?'))" "uv zainstalowany w $BIN_DIR ($("$UV" --version 2>/dev/null || echo '?'))" "uv instalado em $BIN_DIR ($("$UV" --version 2>/dev/null || echo '?'))")"
 fi
 
 # ---------------------------------------------------------------------------
@@ -311,7 +327,7 @@ fi
 #
 # O extra do audio-separator na AMD é [cpu], NÃO [gpu]: o [gpu] puxa o
 # onnxruntime-gpu, que é build CUDA - numa máquina sem NVIDIA ele só atrapalha.
-step "Detecting the GPU"
+step "$(T "Detecting the GPU" "Wykrywam kartę graficzną" "Detectando a placa de vídeo")"
 
 HAS_NVIDIA=0
 HAS_AMD=0
@@ -337,13 +353,13 @@ if [[ "$HAS_NVIDIA" -eq 1 ]]; then
         cap_major="${BASH_REMATCH[1]}"
     fi
     if [[ "$cap_major" -ge 12 ]]; then
-        ok "NVIDIA Blackwell GPU or newer detected (compute $compute_cap) - torch with CUDA (cu128)."
+        ok "$(T "NVIDIA Blackwell GPU or newer detected (compute $compute_cap) - torch with CUDA (cu128)." "Wykryto kartę NVIDIA Blackwell lub nowszą (compute $compute_cap) - torch z CUDA (cu128)." "Placa NVIDIA Blackwell ou mais nova detectada (compute $compute_cap) - torch com CUDA (cu128).")"
         TORCH_INDEX="https://download.pytorch.org/whl/cu128"
     elif [[ "$cap_major" -gt 0 ]]; then
-        ok "NVIDIA GPU detected (compute $compute_cap) - torch with CUDA (cu126)."
+        ok "$(T "NVIDIA GPU detected (compute $compute_cap) - torch with CUDA (cu126)." "Wykryto kartę NVIDIA (compute $compute_cap) - torch z CUDA (cu126)." "Placa NVIDIA detectada (compute $compute_cap) - torch com CUDA (cu126).")"
         TORCH_INDEX="https://download.pytorch.org/whl/cu126"
     else
-        warn "NVIDIA GPU detected, but the compute capability could not be read - using cu126 (default)."
+        warn "$(T "NVIDIA GPU detected, but the compute capability could not be read - using cu126 (default)." "Wykryto kartę NVIDIA, ale nie udało się odczytać jej możliwości - używam cu126 (domyślnie)." "Placa NVIDIA detectada, mas não consegui ler a capacidade dela - usando cu126 (padrão).")"
         TORCH_INDEX="https://download.pytorch.org/whl/cu126"
     fi
     SEP_EXTRA="gpu"
@@ -354,18 +370,18 @@ elif [[ "$HAS_AMD" -eq 1 ]]; then
         v="$(awk '$1=="gfx_target_version"{print $2}' "$props" 2>/dev/null || true)"
         if [[ -n "$v" && "$v" != "0" ]]; then gfx="$v"; break; fi
     done
-    ok "AMD GPU detected (/dev/kfd present${gfx:+, gfx_target_version $gfx}) - torch with ROCm (rocm6.4)."
+    ok "$(T "AMD GPU detected (/dev/kfd present${gfx:+, gfx_target_version $gfx}) - torch with ROCm (rocm6.4)." "Wykryto kartę AMD (jest /dev/kfd${gfx:+, gfx_target_version $gfx}) - torch z ROCm (rocm6.4)." "Placa AMD detectada (/dev/kfd presente${gfx:+, gfx_target_version $gfx}) - torch com ROCm (rocm6.4).")"
     TORCH_INDEX="https://download.pytorch.org/whl/rocm6.4"
     SEP_EXTRA="cpu"
 else
-    warn "No NVIDIA GPU (nvidia-smi) or AMD GPU with ROCm (/dev/kfd) detected - CPU torch (it works, but ~10 min per song)."
+    warn "$(T "No NVIDIA GPU (nvidia-smi) or AMD GPU with ROCm (/dev/kfd) detected - CPU torch (it works, but ~10 min per song)." "Nie wykryto karty NVIDIA (nvidia-smi) ani AMD z ROCm (/dev/kfd) - torch na procesor (działa, ale ok. 10 min na piosenkę)." "Nenhuma placa NVIDIA (nvidia-smi) ou AMD com ROCm (/dev/kfd) detectada - torch para CPU (funciona, mas leva uns 10 min por música).")"
     TORCH_INDEX="https://download.pytorch.org/whl/cpu"
     SEP_EXTRA="cpu"
 fi
 
 if [[ -n "${USKMAKER_TORCH_INDEX:-}" ]]; then
     TORCH_INDEX="$USKMAKER_TORCH_INDEX"
-    warn "USKMAKER_TORCH_INDEX is set - using $TORCH_INDEX instead of the detected index."
+    warn "$(T "USKMAKER_TORCH_INDEX is set - using $TORCH_INDEX instead of the detected index." "Ustawiono USKMAKER_TORCH_INDEX - używam $TORCH_INDEX zamiast wykrytego adresu." "USKMAKER_TORCH_INDEX está definido - usando $TORCH_INDEX em vez do índice detectado.")"
     # Índice CUDA forçado à mão implica NVIDIA; qualquer outro, extra [cpu].
     case "$TORCH_INDEX" in */cu[0-9]*) SEP_EXTRA="gpu" ;; *) SEP_EXTRA="cpu" ;; esac
 fi
@@ -390,20 +406,20 @@ GPU_EXPECTED=0
 # incompatível" do histórico do verify_setup.py. Por isso o 3.12 é pedido
 # explicitamente ao uv, e um venv reaproveitado é conferido: um venv de outra
 # versão é inútil e seria recriado de qualquer jeito na primeira falha.
-step "Creating the virtual environment (Python 3.12 via uv)"
+step "$(T "Creating the virtual environment (Python 3.12 via uv)" "Tworzę środowisko wirtualne (Python 3.12 przez uv)" "Criando o ambiente virtual (Python 3.12 via uv)")"
 
 venv_version=""
 if [[ -x "$VENV_PYTHON" ]]; then
     venv_version="$("$VENV_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
 fi
 if [[ "$venv_version" == "3.12" ]]; then
-    warn "A venv already exists at $VENV_DIR - it will be reused."
+    warn "$(T "A venv already exists at $VENV_DIR - it will be reused." "Środowisko już istnieje w $VENV_DIR - użyję go ponownie." "Já existe um ambiente em $VENV_DIR - ele será reaproveitado.")"
 else
     if [[ -e "$VENV_DIR" ]]; then
-        warn "The existing venv at $VENV_DIR is not a working Python 3.12 (found: ${venv_version:-none}) - recreating it."
+        warn "$(T "The existing venv at $VENV_DIR is not a working Python 3.12 (found: ${venv_version:-none}) - recreating it." "Środowisko w $VENV_DIR nie jest działającym Pythonem 3.12 (jest: ${venv_version:-brak}) - tworzę je od nowa." "O ambiente em $VENV_DIR não é um Python 3.12 que funcione (encontrado: ${venv_version:-nenhum}) - recriando.")"
     fi
-    "$UV" venv --clear --python 3.12 "$VENV_DIR" || fail "Failed to create the venv with uv."
-    ok "venv created at: $VENV_DIR"
+    "$UV" venv --clear --python 3.12 "$VENV_DIR" || fail "$(T "Failed to create the venv with uv." "Nie udało się utworzyć środowiska przez uv." "Não consegui criar o ambiente com o uv.")"
+    ok "$(T "venv created at: $VENV_DIR" "Środowisko utworzone w: $VENV_DIR" "Ambiente criado em: $VENV_DIR")"
 fi
 
 # ---------------------------------------------------------------------------
@@ -423,17 +439,17 @@ fi
 # achado. Quem já tem `deno` no PATH não é afetado.
 #
 # NÃO é fatal: sem ele os downloads seguem exatamente como hoje.
-step "Setting up Deno (the JavaScript runtime yt-dlp uses for YouTube)"
+step "$(T "Setting up Deno (the JavaScript runtime yt-dlp uses for YouTube)" "Przygotowuję Deno (potrzebne yt-dlp do YouTube)" "Preparando o Deno (que o yt-dlp usa para o YouTube)")"
 
 if command -v deno >/dev/null 2>&1; then
-    ok "Deno found on PATH: $(command -v deno)"
+    ok "$(T "Deno found on PATH: $(command -v deno)" "Deno jest w PATH: $(command -v deno)" "Deno encontrado no PATH: $(command -v deno)")"
 elif [[ -x "$BIN_DIR/deno" ]]; then
-    ok "Deno is already in $BIN_DIR"
+    ok "$(T "Deno is already in $BIN_DIR" "Deno jest już w $BIN_DIR" "O Deno já está em $BIN_DIR")"
 elif [[ -z "$ARCH_TRIPLE" || -z "$DOWNLOADER" ]]; then
-    warn "Could not install Deno (no download for $(uname -m), or neither curl nor wget available)."
-    warn "  Not fatal - downloads still work, but YouTube may offer fewer formats."
+    warn "$(T "Could not install Deno (no download for $(uname -m), or neither curl nor wget available)." "Nie udało się zainstalować Deno (brak wersji dla $(uname -m) albo brak curl i wget)." "Não consegui instalar o Deno (sem download para $(uname -m), ou sem curl nem wget).")"
+    warn "$(T "  Not fatal - downloads still work, but YouTube may offer fewer formats." "  To nie przeszkadza - pobieranie działa, ale YouTube może udostępnić mniej formatów." "  Não é grave - os downloads funcionam, mas o YouTube pode oferecer menos formatos.")"
 else
-    info "Downloading Deno (~45 MB)..."
+    info "$(T "Downloading Deno (~45 MB)..." "Pobieram Deno (ok. 45 MB)..." "Baixando o Deno (~45 MB)...")"
     deno_zip="$TMP_DIR/deno.zip"
     deno_ok=0
     if download "https://github.com/denoland/deno/releases/latest/download/deno-$ARCH_TRIPLE.zip" "$deno_zip"; then
@@ -446,10 +462,10 @@ else
         fi
     fi
     if [[ "$deno_ok" -eq 1 ]]; then
-        ok "Deno installed in $BIN_DIR"
+        ok "$(T "Deno installed in $BIN_DIR" "Deno zainstalowane w $BIN_DIR" "Deno instalado em $BIN_DIR")"
     else
-        warn "Could not install Deno."
-        warn "  Not fatal - downloads still work, but YouTube may offer fewer formats."
+        warn "$(T "Could not install Deno." "Nie udało się zainstalować Deno." "Não consegui instalar o Deno.")"
+        warn "$(T "  Not fatal - downloads still work, but YouTube may offer fewer formats." "  To nie przeszkadza - pobieranie działa, ale YouTube może udostępnić mniej formatów." "  Não é grave - os downloads funcionam, mas o YouTube pode oferecer menos formatos.")"
     fi
 fi
 
@@ -467,9 +483,9 @@ fi
 # (e o do setup-sidecar.ps1 e do requirements.txt).
 TORCH_PIN=("torch~=2.8.0" "torchaudio~=2.8.0" "torchvision~=0.23.0")
 
-step "Installing torch ($TORCH_LABEL) - this may take several minutes"
+step "$(T "Installing torch ($TORCH_LABEL) - this may take several minutes" "Instaluję torch ($TORCH_LABEL) - może to potrwać kilka minut" "Instalando o torch ($TORCH_LABEL) - pode levar vários minutos")"
 "$UV" pip install --python "$VENV_PYTHON" "${TORCH_PIN[@]}" --index-url "$TORCH_INDEX" \
-    || fail "Failed to install torch from $TORCH_INDEX."
+    || fail "$(T "Failed to install torch from $TORCH_INDEX." "Nie udało się zainstalować torch z $TORCH_INDEX." "Não consegui instalar o torch de $TORCH_INDEX.")"
 
 # ---------------------------------------------------------------------------
 # --upgrade + constraints: a lição de 05/09/2026 (ver o ps1 para as medições).
@@ -489,7 +505,7 @@ step "Installing torch ($TORCH_LABEL) - this may take several minutes"
 # uv roda DE DENTRO da pasta temporária e recebe o nome relativo do arquivo,
 # que nunca tem espaço, more a pasta de dados onde morar.
 # ---------------------------------------------------------------------------
-step "Preparing the update (protecting the installed torch)"
+step "$(T "Preparing the update (protecting the installed torch)" "Przygotowuję aktualizację (chroniąc zainstalowany torch)" "Preparando a atualização (protegendo o torch instalado)")"
 
 CONSTRAINTS_NAME="uskmaker-keep-torch.txt"
 UPGRADE_ARGS=()
@@ -499,12 +515,12 @@ torch_frozen="$("$UV" pip freeze --python "$VENV_PYTHON" 2>/dev/null | grep -E '
 if [[ -n "$torch_frozen" ]]; then
     printf '%s\n' "$torch_frozen" > "$TMP_DIR/$CONSTRAINTS_NAME"
     UPGRADE_ARGS=(--upgrade)
-    ok "Updating is ON. Frozen: $(printf '%s' "$torch_frozen" | paste -sd ',' - | sed 's/,/, /g')"
+    ok "$(T "Updating is ON. Frozen: $(printf '%s' "$torch_frozen" | paste -sd ',' - | sed 's/,/, /g')" "Aktualizacja WŁĄCZONA. Bez zmian zostają: $(printf '%s' "$torch_frozen" | paste -sd ',' - | sed 's/,/, /g')" "Atualização LIGADA. Ficam como estão: $(printf '%s' "$torch_frozen" | paste -sd ',' - | sed 's/,/, /g')")"
 else
     printf '%s\n' "${TORCH_PIN[@]}" > "$TMP_DIR/$CONSTRAINTS_NAME"
-    warn "Could not read the installed torch version."
-    warn "  To be safe, the dependencies will NOT be updated on this run"
-    warn "  (updating without that protection could swap the GPU torch for another build)."
+    warn "$(T "Could not read the installed torch version." "Nie udało się odczytać zainstalowanej wersji torch." "Não consegui ler a versão do torch instalado.")"
+    warn "$(T "  To be safe, the dependencies will NOT be updated on this run" "  Dla bezpieczeństwa biblioteki NIE będą teraz aktualizowane" "  Por segurança, as dependências NÃO serão atualizadas desta vez")"
+    warn "$(T "  (updating without that protection could swap the GPU torch for another build)." "  (bez tej ochrony torch dla karty graficznej mógłby zostać zamieniony na inny)." "  (sem essa proteção, o torch da placa poderia ser trocado por outro).")"
 fi
 
 # ÍNDICE DO TORCH TAMBÉM NESTE PASSO. O constraints diz "torch==2.8.0+rocm6.4"
@@ -519,13 +535,13 @@ fi
 #
 # O extra do audio-separator vai NO MESMO COMANDO do requirements (lição do
 # ps1): num segundo comando ele resolveria sem os tetos do requirements.txt.
-step "Installing/updating the pipeline dependencies (audio-separator extra [$SEP_EXTRA])"
+step "$(T "Installing/updating the pipeline dependencies (audio-separator extra [$SEP_EXTRA])" "Instaluję/aktualizuję biblioteki AI (audio-separator [$SEP_EXTRA])" "Instalando/atualizando as bibliotecas de IA (audio-separator [$SEP_EXTRA])")"
 (
     cd "$TMP_DIR" && "$UV" pip install --python "$VENV_PYTHON" ${UPGRADE_ARGS[@]+"${UPGRADE_ARGS[@]}"} \
         -c "$CONSTRAINTS_NAME" \
         --extra-index-url "$TORCH_INDEX" --index-strategy unsafe-best-match \
         -r "$REQ_FILE" "audio-separator[$SEP_EXTRA]>=0.44.0"
-) || fail "Failed to install the dependencies (requirements.txt + audio-separator[$SEP_EXTRA]). If the error mentions building diffq, check the C compiler."
+) || fail "$(T "Failed to install the dependencies (requirements.txt + audio-separator[$SEP_EXTRA]). If the error mentions building diffq, check the C compiler." "Nie udało się zainstalować bibliotek (requirements.txt + audio-separator[$SEP_EXTRA]). Jeśli błąd dotyczy diffq, sprawdź kompilator C." "Não consegui instalar as dependências (requirements.txt + audio-separator[$SEP_EXTRA]). Se o erro falar em compilar o diffq, confira o compilador C.")"
 
 # ---------------------------------------------------------------------------
 # 8. Validação final
@@ -534,41 +550,41 @@ step "Installing/updating the pipeline dependencies (audio-separator extra [$SEP
 # SEPARADAMENTE, o veredito vem SÓ do código de saída (um WARNING no stderr
 # não reprova um import que funcionou), e na falha mostramos o FIM do
 # traceback, onde está a exceção de verdade.
-step "Validating the installation"
+step "$(T "Validating the installation" "Sprawdzam instalację" "Verificando a instalação")"
 
 set +e
 torch_out="$("$VENV_PYTHON" -c 'import torch; print("TORCH", torch.__version__, torch.cuda.is_available(), torch.version.hip or torch.version.cuda or "-")' 2>&1)"
 torch_exit=$?
 set -e
 if [[ "$torch_exit" -ne 0 ]]; then
-    printf '    %s[FAILED]%s import torch - end of the traceback:\n' "$C_RED" "$C_RESET"
+    failed_import torch
     show_tail "$torch_out"
-    fail "torch did not import - the environment is NOT ready. The cause is in the lines above."
+    fail "$(T "torch did not import - the environment is NOT ready. The cause is in the lines above." "Nie udało się wczytać torch - środowisko NIE jest gotowe. Przyczyna jest w liniach powyżej." "O torch não carregou - o ambiente NÃO está pronto. A causa está nas linhas acima.")"
 fi
 read -r _ torch_version gpu_available backend_version <<<"$(printf '%s\n' "$torch_out" | grep '^TORCH ' | tail -n 1)"
 if [[ "$GPU_EXPECTED" -eq 1 && "$gpu_available" != "True" ]]; then
-    warn "torch $torch_version is installed but does not see the GPU (torch.cuda.is_available() = ${gpu_available:-?})."
+    warn "$(T "torch $torch_version is installed but does not see the GPU (torch.cuda.is_available() = ${gpu_available:-?})." "torch $torch_version jest zainstalowany, ale nie widzi karty graficznej (torch.cuda.is_available() = ${gpu_available:-?})." "O torch $torch_version está instalado, mas não enxerga a placa (torch.cuda.is_available() = ${gpu_available:-?}).")"
     if [[ "$TORCH_CHANNEL" == rocm* ]]; then
         # Suspeitos na ordem em que costumam acontecer numa AMD.
-        warn "  Suspects, in this order: (1) your user cannot open /dev/kfd - add it to the"
-        warn "  'render' and 'video' groups (sudo usermod -aG render,video \$USER) and log in again;"
-        warn "  (2) the GPU is not supported by ROCm (integrated GPUs and older cards often are not;"
-        warn "  HSA_OVERRIDE_GFX_VERSION can help); (3) the amdgpu kernel driver."
+        warn "$(T "  Suspects, in this order: (1) your user cannot open /dev/kfd - add it to the" "  Możliwe przyczyny, po kolei: (1) Twój użytkownik nie ma dostępu do /dev/kfd - dodaj go do" "  Possíveis causas, nesta ordem: (1) seu usuário não consegue abrir /dev/kfd - adicione-o aos")"
+        warn "$(T "  'render' and 'video' groups (sudo usermod -aG render,video \$USER) and log in again;" "  grup 'render' i 'video' (sudo usermod -aG render,video \$USER) i zaloguj się ponownie;" "  grupos 'render' e 'video' (sudo usermod -aG render,video \$USER) e entre de novo;")"
+        warn "$(T "  (2) the GPU is not supported by ROCm (integrated GPUs and older cards often are not;" "  (2) ROCm nie obsługuje tej karty (często dotyczy to kart zintegrowanych i starszych;" "  (2) a placa não é compatível com o ROCm (integradas e antigas muitas vezes não são;")"
+        warn "$(T "  HSA_OVERRIDE_GFX_VERSION can help); (3) the amdgpu kernel driver." "  może pomóc HSA_OVERRIDE_GFX_VERSION); (3) sterownik amdgpu w jądrze." "  HSA_OVERRIDE_GFX_VERSION pode ajudar); (3) o driver amdgpu do kernel.")"
     else
-        warn "  Suspects, in this order: (1) a CPU torch was installed"
-        warn "  (run this script again with the GPU visible to nvidia-smi);"
-        warn "  (2) the CUDA build does not cover the card's generation; (3) the driver."
+        warn "$(T "  Suspects, in this order: (1) a CPU torch was installed" "  Możliwe przyczyny, po kolei: (1) zainstalowano torch na procesor" "  Possíveis causas, nesta ordem: (1) foi instalado um torch para CPU")"
+        warn "$(T "  (run this script again with the GPU visible to nvidia-smi);" "  (uruchom konfigurację ponownie, gdy nvidia-smi widzi kartę);" "  (rode a configuração de novo com a placa visível para o nvidia-smi);")"
+        warn "$(T "  (2) the CUDA build does not cover the card's generation; (3) the driver." "  (2) ta wersja CUDA nie obsługuje tej generacji kart; (3) sterownik." "  (2) esta versão do CUDA não cobre a geração da placa; (3) o driver.")"
     fi
 else
-    ok "torch $torch_version installed (GPU available: $gpu_available, backend: $backend_version)"
+    ok "$(T "torch $torch_version installed (GPU available: $gpu_available, backend: $backend_version)" "torch $torch_version zainstalowany (karta dostępna: $gpu_available, wersja: $backend_version)" "torch $torch_version instalado (placa disponível: $gpu_available, backend: $backend_version)")"
 fi
 
 # torchcodec: no Linux ele usa as bibliotecas COMPARTILHADAS do ffmpeg da
 # distro (libavcodec.so.N etc.). Só informativo - nada aqui reprova o setup.
 if "$VENV_PYTHON" -c 'from torchcodec.decoders import AudioDecoder' >/dev/null 2>&1; then
-    ok "torchcodec loads (FFmpeg shared libraries found)"
+    ok "$(T "torchcodec loads (FFmpeg shared libraries found)" "torchcodec działa (znaleziono biblioteki FFmpeg)" "O torchcodec funciona (bibliotecas do FFmpeg encontradas)")"
 else
-    warn "torchcodec does not load - harmless today, the older decoders still work."
+    warn "$(T "torchcodec does not load - harmless today, the older decoders still work." "torchcodec nie działa - to nie przeszkadza, starsze dekodery nadal działają." "O torchcodec não carrega - não é grave, os decodificadores antigos ainda funcionam.")"
 fi
 
 # Módulos ESSENCIAIS: sem qualquer um deles o sidecar morre no import e o app
@@ -593,36 +609,42 @@ for mod in "${CORE_MODULES[@]}" "${OPTIONAL_MODULES[@]}"; do
         else
             failed_core+=("$mod")
         fi
-        printf '    %s[FAILED]%s import %s - end of the traceback:\n' "$C_RED" "$C_RESET" "$mod"
+        failed_import "$mod"
         show_tail "$import_out"
     fi
 done
 
 if [[ "${#failed_optional[@]}" -gt 0 ]]; then
-    warn "An optional module did not import: ${failed_optional[*]}. The app WORKS without it -"
-    warn "  the pipeline falls back to the Demucs stem (you lose only the lead-vocal rescue,"
-    warn "  which improves separation on some songs). Run this setup again to retry."
+    warn "$(T "An optional module did not import: ${failed_optional[*]}. The app WORKS without it -" "Opcjonalny moduł nie działa: ${failed_optional[*]}. Program DZIAŁA bez niego -" "Um módulo opcional não carregou: ${failed_optional[*]}. O programa FUNCIONA sem ele -")"
+    warn "$(T "  the pipeline falls back to the Demucs stem (you lose only the lead-vocal rescue," "  używa wtedy wokalu z Demucs (tracisz tylko wydzielanie głosu głównego," "  usa a voz do Demucs (você perde só o resgate da voz principal,")"
+    warn "$(T "  which improves separation on some songs). Run this setup again to retry." "  które poprawia niektóre piosenki). Uruchom konfigurację ponownie, żeby spróbować jeszcze raz." "  que melhora a separação em algumas músicas). Rode a configuração de novo para tentar outra vez.")"
 fi
 
 if [[ "${#failed_core[@]}" -gt 0 ]]; then
     # FALHA (não aviso): sem essas libs o app NÃO gera nada. Terminar com
     # faixa verde aqui foi exatamente o que confundiu um usuário (16/07/2026).
-    fail "These essential libraries did not import: ${failed_core[*]} - the environment is NOT ready.
+    fail "$(T "These essential libraries did not import: ${failed_core[*]} - the environment is NOT ready.
 
 The cause is in the traceback lines above (the last line is the exception).
-Run this setup again. If it persists, open an issue and attach those lines."
+Run this setup again. If it persists, open an issue and attach those lines." "Te niezbędne biblioteki nie działają: ${failed_core[*]} - środowisko NIE jest gotowe.
+
+Przyczyna jest w liniach powyżej (ostatnia linia to błąd).
+Uruchom konfigurację ponownie. Jeśli problem się powtórzy, zapisz te linie i zgłoś je." "Estas bibliotecas essenciais não carregaram: ${failed_core[*]} - o ambiente NÃO está pronto.
+
+A causa está nas linhas acima (a última linha é o erro).
+Rode a configuração de novo. Se continuar, abra uma issue com essas linhas.")"
 fi
-ok "The essential pipeline libraries imported successfully."
+ok "$(T "The essential pipeline libraries imported successfully." "Wszystkie niezbędne biblioteki działają." "As bibliotecas essenciais foram carregadas com sucesso.")"
 
 echo
 echo "${C_GREEN}=============================================${C_RESET}"
-echo "${C_GREEN} Setup complete! You can now use USKMaker.${C_RESET}"
+echo "${C_GREEN}$(T " Setup complete! You can now use USKMaker." " Konfiguracja zakończona! Możesz już używać programu USKMaker." " Configuração concluída! Você já pode usar o USKMaker.")${C_RESET}"
 echo "${C_GREEN}=============================================${C_RESET}"
-echo " On the first song, the AI models (Demucs/Whisper)"
-echo " will be downloaded automatically (~2 GB, first time only)."
+echo "$(T " On the first song, the AI models (Demucs/Whisper)" " Przy pierwszej piosence modele AI (Demucs/Whisper)" " Na primeira música, os modelos de IA (Demucs/Whisper)")"
+echo "$(T " will be downloaded automatically (~2 GB, first time only)." " pobiorą się automatycznie (ok. 2 GB, tylko za pierwszym razem)." " serão baixados automaticamente (~2 GB, só na primeira vez).")"
 if [[ -n "$FFMPEG_PROBLEM" ]]; then
     echo
-    warn "Reminder: $FFMPEG_PROBLEM"
+    warn "$(T "Reminder: $FFMPEG_PROBLEM" "Przypomnienie: $FFMPEG_PROBLEM" "Lembrete: $FFMPEG_PROBLEM")"
     pkg_hint "ffmpeg-free" "ffmpeg" "ffmpeg" "ffmpeg"
 fi
 exit 0

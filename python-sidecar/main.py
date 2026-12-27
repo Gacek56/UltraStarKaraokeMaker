@@ -1699,7 +1699,7 @@ if __name__ == "__main__":
                         help="Transcrever automaticamente a letra pelo áudio com Whisper quando não fornecida")
     # Idioma das mensagens do log (não confundir com --language, que é o
     # idioma CANTADO da música). Default pt = o log de sempre. Ver pipeline/i18n.py.
-    parser.add_argument("--ui-lang", default="pl", choices=list(SUPPORTED_LANGS),
+    parser.add_argument("--ui-lang", default="pt", choices=list(SUPPORTED_LANGS),
                         help="Idioma das mensagens do log (pt/en)")
     parser.add_argument("--app-version", default=None,
                         help="Versão do USKMaker para o cabeçalho #CREATOR")

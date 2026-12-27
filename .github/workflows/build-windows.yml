@@ -66,7 +66,7 @@ jobs:
 
       # The app runs this script with Windows PowerShell 5.1 and reads its
       # output as UTF-8: check the syntax and the Polish letters there.
-      - name: Check the AI setup script (syntax and Polish output)
+      - name: Check the AI setup script (syntax, Polish and Portuguese output)
         shell: powershell
         run: |
           $errs = $null
@@ -76,11 +76,13 @@ jobs:
           $text = [IO.File]::ReadAllText($file)
           $head = $text.Substring(0, $text.IndexOf('$uskDir ='))
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\head.ps1", $head, (New-Object Text.UTF8Encoding($true)))
-          $env:USKMAKER_LANG = "pl"
+          $want = @{ pl = "konfiguracja " + [char]0x15B + "rodowiska AI"; pt = "configura" + [char]0xE7 + [char]0xE3 + "o do ambiente" }
+          foreach ($lang in $want.Keys) {
+          $env:USKMAKER_LANG = $lang
           cmd /c "powershell -ExecutionPolicy Bypass -File %RUNNER_TEMP%\head.ps1 -Unattended > %RUNNER_TEMP%\head.log 2>&1"
           $log = [IO.File]::ReadAllText("$env:RUNNER_TEMP\head.log", [Text.Encoding]::UTF8)
-          $want = "konfiguracja " + [char]0x15B + "rodowiska AI"
-          if (-not $log.Contains($want)) { Write-Host $log; throw "Polish letters are broken in the setup log" }
+          if (-not $log.Contains($want[$lang])) { Write-Host $log; throw "Letters are broken in the setup log ($lang)" }
+          }
 
       - name: Testes do rust-core
         run: |
@@ -105,17 +107,55 @@ jobs:
           $texts = (Get-ChildItem $dir -Filter *.nsh | ForEach-Object { Get-Content $_ -Raw }) -join "`n"
           $script:bad = @()
           if ($used.Count -lt 15) { throw "Found only $($used.Count) installer texts - did the template change?" }
-          foreach ($lang in "ENGLISH", "POLISH") {
+          foreach ($lang in "ENGLISH", "POLISH", "PORTUGUESEBR") {
             foreach ($name in $used) {
               if (($texts + $script) -notmatch "LangString\s+$name\s+\$\{LANG_$lang\}\s+`"[^`"]") { $script:bad += "$lang/$name" }
             }
           }
           if ($script:bad) { throw "Missing installer texts: $($script:bad -join ', ')" }
-          Write-Host "$($used.Count) texts, English and Polish complete"
+          Write-Host "$($used.Count) texts, English, Polish and Portuguese complete"
+          foreach ($need in "MUI_LANGDLL_DISPLAY", "nsis-hooks.nsh", 'DISPLAYLANGUAGESELECTOR "true"') {
+            if (-not $script.Contains($need)) { throw "The installer has no language window: $need" }
+          }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $exe = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter "*_${version}_*.exe")
           if ($exe.Count -ne 1) { throw "Expected one installer, found $($exe.Count)" }
           Move-Item $exe[0].FullName "$env:RUNNER_TEMP/USKMaker-mod-$version-Windows-Installer.exe"
+
+      # The language window has to offer all three languages, and the installed
+      # program needs every file it calls.
+      - name: Open the installer, then install it silently
+        shell: powershell
+        run: |
+          Add-Type @"
+          using System; using System.Text; using System.Runtime.InteropServices;
+          public static class W {
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder l);
+          }
+          "@
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP/USKMaker-mod-*-Windows-Installer.exe").FullName
+          $p = Start-Process $exe -PassThru
+          $h = [IntPtr]::Zero
+          for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep 1; $h = [W]::FindWindow("#32770", "USKMaker mod. PL") }
+          if ($h -eq [IntPtr]::Zero) { throw "The language window did not open" }
+          $combo = [W]::FindWindowEx($h, [IntPtr]::Zero, "ComboBox", $null)
+          $count = [int][W]::SendMessage($combo, 0x146, [IntPtr]::Zero, $null)
+          $names = for ($i = 0; $i -lt $count; $i++) { $b = New-Object Text.StringBuilder 200; [void][W]::SendMessage($combo, 0x148, [IntPtr]$i, $b); $b.ToString() }
+          $sel = [int][W]::SendMessage($combo, 0x147, [IntPtr]::Zero, $null)
+          Write-Host "Languages offered: $($names -join ', '); selected: $($names[$sel])"
+          Stop-Process -Id $p.Id -Force
+          if ($count -ne 3) { throw "Expected 3 languages, found $count" }
+          Start-Sleep 2
+          Start-Process $exe -ArgumentList "/S" -Wait
+          $dir = "$env:ProgramFiles\USKMaker"
+          foreach ($f in "USKMaker.exe", "installer-language.txt", "_up_\scripts\setup-sidecar.ps1", "_up_\python-sidecar\song_audio.py",
+                         "_up_\python-sidecar\fetch_youtube_subs.py", "_up_\python-sidecar\pipeline\i18n_pl.py", "_up_\python-sidecar\pipeline\syllabify_pl.py",
+                         "_up_\python-sidecar\pipeline\data\tunestudio\syllables-english.json") {
+            if (-not (Test-Path "$dir\$f")) { throw "Not installed: $f" }
+          }
+          Write-Host "Installer language: $(Get-Content "$dir\installer-language.txt")"
 
       - name: Publicar o instalador como artefato
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -150,6 +190,7 @@ jobs:
             tests/test_i18n_logic.py \
             tests/test_syllabify_logic.py \
             tests/test_syllabify_pl.py \
+            tests/test_youtube_subs.py \
             tests/test_full_generation.py \
             tests/test_song_audio.py \
             -v

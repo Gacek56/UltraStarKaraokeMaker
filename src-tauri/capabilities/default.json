@@ -17,6 +17,17 @@
     "updater:default",
     "process:allow-restart",
     {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/Gacek56/UltraStarKaraokeMaker" },
+        { "url": "https://github.com/walterfr/UltraStarKaraokeMaker" },
+        { "url": "https://www.instagram.com/prof.walterfr" },
+        { "url": "https://github.com/sponsors/walterfr" },
+        { "url": "https://ko-fi.com/walterfr" },
+        { "url": "https://buymeacoffee.com/walterfr" }
+      ]
+    },
+    {
       "identifier": "http:default",
       "allow": [{ "url": "https://lrclib.net/api/*" }]
     }

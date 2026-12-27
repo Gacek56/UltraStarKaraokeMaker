@@ -1,5 +1,8 @@
+import { useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "../i18n";
-import { APP_NAME, BASE_VERSION } from "./appName";
+import { APP_SHORT_NAME, BASE_VERSION } from "./appName";
+import { LINKS } from "./links";
 import LogoMark from "./LogoMark";
 
 // Página "Sobre" (overlay): versão, links do projeto e formas de apoio.
@@ -15,42 +18,68 @@ export default function AboutDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  // The app window does not follow web links by itself: the opener plugin
+  // hands them to the default browser.
+  const link = (id: keyof typeof LINKS, label: string) => (
+    <a
+      href={LINKS[id]}
+      title={LINKS[id]}
+      onClick={(e) => {
+        e.preventDefault();
+        setFailedUrl(null);
+        openUrl(LINKS[id]).catch(() => setFailedUrl(LINKS[id]));
+      }}
+    >
+      {label}
+    </a>
+  );
+
   return (
     <div className="about-overlay" onClick={onClose}>
       <div className="about-box" onClick={(e) => e.stopPropagation()}>
         <LogoMark size={56} />
-        <h2>{t("aboutTitle", { name: APP_NAME })}</h2>
-        {appVersion && <p className="about-version">{t("aboutVersion", { v: appVersion })}</p>}
-        <p className="about-tagline">{t("aboutTagline")}</p>
-        <p>{t("aboutModNote", { base: BASE_VERSION })}</p>
-        <p className="about-heart">{t("aboutMadeWith")}</p>
-        <p className="about-links">
-          <a href="https://github.com/walterfr/UltraStarKaraokeMaker" target="_blank" rel="noreferrer">
-            GitHub
-          </a>
-          {" · "}
-          <a href="https://www.instagram.com/prof.walterfr" target="_blank" rel="noreferrer">
-            @prof.walterfr
-          </a>
+        <h2>{t("aboutTitle", { name: APP_SHORT_NAME })}</h2>
+        <p className="about-version">
+          based on {BASE_VERSION}
+          {appVersion && <br />}
+          {appVersion && t("aboutVersion", { v: appVersion })}
         </p>
-        <p className="about-support">
-          {t("aboutSupport")}{" "}
-          <a href="https://github.com/sponsors/walterfr" target="_blank" rel="noreferrer">
-            GitHub Sponsors
-          </a>
-          {" · "}
-          <a href="https://ko-fi.com/walterfr" target="_blank" rel="noreferrer">
-            Ko-fi
-          </a>
-          {" · "}
-          <a href="https://buymeacoffee.com/walterfr" target="_blank" rel="noreferrer">
-            Buy Me a Coffee
-          </a>
-          {" · "}
-          <button className="link-button" onClick={onCopyPix}>
+        <p className="about-tagline">{t("aboutTagline")}</p>
+
+        <section className="about-section">
+          <h3>{t("aboutModTitle")}</h3>
+          <p>{t("aboutModNote", { base: BASE_VERSION })}</p>
+          <p>{link("modRepo", t("aboutModRepo"))}</p>
+        </section>
+
+        <section className="about-section">
+          <h3>{t("aboutOrigTitle")}</h3>
+          <p>{t("aboutMadeWith")}</p>
+          <p>
+            {link("repo", t("aboutOrigRepo"))}
+            {" · "}
+            {link("instagram", "@prof.walterfr")}
+          </p>
+          <p>{t("aboutSupport")}</p>
+          <p>
+            {link("sponsors", "GitHub Sponsors")}
+            {" · "}
+            {link("kofi", "Ko-fi")}
+            {" · "}
+            {link("coffee", "Buy Me a Coffee")}
+          </p>
+          <button className="mini-button" onClick={onCopyPix}>
             {pixCopied ? t("aboutPixCopied") : t("aboutPixCopy")}
           </button>
-        </p>
+        </section>
+
+        {failedUrl && (
+          <p className="about-link-failed" role="alert">
+            {t("linkFailed", { url: failedUrl })}
+          </p>
+        )}
         <button className="secondary" onClick={onClose}>
           {t("aboutClose")}
         </button>

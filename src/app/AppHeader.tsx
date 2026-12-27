@@ -88,9 +88,12 @@ export default function AppHeader({
         >
           {t("reviewExisting")}
         </button>
-        <div className="lang-toggle" role="group" aria-label="Język / Language">
+        <div className="lang-toggle" role="group" aria-label="Język / Idioma / Language">
           <button className={lang === "pl" ? "active" : ""} onClick={() => setLang("pl")}>
             PL
+          </button>
+          <button className={lang === "pt" ? "active" : ""} onClick={() => setLang("pt")}>
+            PT
           </button>
           <button className={lang === "en" ? "active" : ""} onClick={() => setLang("en")}>
             EN

@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-i18n.py - mensagens do LOG da pipeline no idioma da interface.
-
-FORK (mod. PL): the languages are now Polish ("pl", default) and English;
-Polish took the place of Portuguese. The notes below predate that change.
+i18n.py - mensagens do LOG da pipeline no idioma da interface (pt/en).
 
 POR QUE ISTO EXISTE (29/09/2026): a interface do app é bilíngue (PT-BR/EN,
 o usuário escolhe - ver src/i18n.tsx e o tr() do src-tauri/src/main.rs), mas o
@@ -26,7 +23,7 @@ COMO FUNCIONA
     a própria chave. Uma mensagem de log NUNCA pode derrubar a pipeline.
 
 REGRAS DA TABELA (conferidas por tests/test_i18n_logic.py)
-  - Toda chave tem "pt" e "en", com o MESMO conjunto de {campos}.
+  - Toda chave tem "pt", "en" e "pl" (este em i18n_pl.py), com o MESMO conjunto de {campos}.
   - Marcação do rich ([green]OK[/green], [yellow]AVISO[/yellow]...) idêntica
     nos dois idiomas - só a palavra muda, a cor e a estrutura não.
   - O texto "pt" é exatamente o que a pipeline imprimia antes desta mudança.
@@ -48,14 +45,16 @@ O QUE FICA DE FORA DE PROPÓSITO
 """
 from __future__ import annotations
 
-SUPPORTED_LANGS = ("pl", "en")
-DEFAULT_LANG = "pl"
+import os
 
-_current_lang = DEFAULT_LANG
+SUPPORTED_LANGS = ("pt", "en", "pl")
+DEFAULT_LANG = "pt"
+
+_current_lang = DEFAULT_LANG  # replaced by USKMAKER_LANG at the end of the file
 
 
 def normalize_lang(lang: str | None) -> str:
-    """'pl', 'pl-PL', 'EN', 'en_US'... -> 'pl' or 'en'. Anything else -> 'pl'."""
+    """'pt', 'pt-BR', 'EN', 'en_US'... -> 'pt' ou 'en'. Qualquer outra coisa -> 'pt'."""
     code = (lang or "").strip().lower()
     for supported in SUPPORTED_LANGS:
         if code.startswith(supported):
@@ -103,251 +102,293 @@ def t(key: str, **kw) -> str:
 MESSAGES: dict[str, dict[str, str]] = {
     # ------------------------------------------------------------ main.py
     "main.gpu_too_old": {
-        "pl": "[UWAGA] Wykryto kartę graficzną (zgodność sm_{cap}), ale zainstalowany torch obsługuje dopiero sm_{min_arch} i nowsze (dostępne: {archs}) - przełączam na procesor (wolniej, ale działa).",
+        "pt": ("[AVISO] GPU detectada (capacidade sm_{cap}) mas o torch instalado só "
+               "suporta a partir de sm_{min_arch} (kernels disponíveis: {archs}) - "
+               "caindo para CPU (mais lento, mas funciona)."),
         "en": ("[WARNING] GPU detected (capability sm_{cap}) but the installed torch only "
                "supports sm_{min_arch} and newer (available kernels: {archs}) - "
                "falling back to CPU (slower, but it works)."),
     },
     "main.duet_no_tags": {
-        "pl": "[yellow]UWAGA[/yellow] Tryb duetu jest włączony, ale tekst nie ma znaczników [bold]P1:[/bold]/[bold]P2:[/bold]. Oznacz początek każdej partii (np. \"P1: ...\", \"P2: ...\", \"P1&P2: ...\"). Bez znaczników paczka będzie dla jednej osoby.",
+        "pt": ("[yellow]AVISO[/yellow] Modo dueto marcado, mas a letra não tem nenhuma tag "
+               "[bold]P1:[/bold]/[bold]P2:[/bold]. Marque o início de cada parte (ex.: "
+               "\"P1: ...\", \"P2: ...\", \"P1&P2: ...\"). Sem tags, o pacote sai com um "
+               "cantor só."),
         "en": ("[yellow]WARNING[/yellow] Duet mode is on, but the lyrics have no "
                "[bold]P1:[/bold]/[bold]P2:[/bold] tags. Mark where each part starts (e.g. "
                "\"P1: ...\", \"P2: ...\", \"P1&P2: ...\"). Without tags, the package comes "
                "out with a single singer."),
     },
     "main.tags_no_duet": {
-        "pl": "[yellow]UWAGA[/yellow] Tekst ma znaczniki P1:/P2:, ale opcja duetu jest odznaczona. Znaczniki zostaną usunięte, a paczka będzie dla jednej osoby. Zaznacz \"Duet\", żeby wygenerować oba głosy.",
+        "pt": ("[yellow]AVISO[/yellow] A letra traz tags P1:/P2:, mas a caixa de dueto está "
+               "desmarcada. As tags serão removidas e o pacote sai como solo. Marque "
+               "\"Dueto\" para gerar as duas vozes."),
         "en": ("[yellow]WARNING[/yellow] The lyrics have P1:/P2: tags, but the duet box is "
                "unchecked. The tags will be removed and the package comes out as a solo. "
                "Check \"Duet\" to generate both voices."),
     },
     "main.no_cuda": {
-        "pl": "[yellow]UWAGA[/yellow] Karta NVIDIA/CUDA jest niedostępna — praca na procesorze (działa, ale dużo wolniej).",
+        "pt": ("[yellow]AVISO[/yellow] GPU NVIDIA/CUDA não disponível — o processamento vai "
+               "rodar na CPU (funciona, mas é bem mais lento)."),
         "en": ("[yellow]WARNING[/yellow] NVIDIA/CUDA GPU not available — processing will "
                "run on the CPU (it works, but it is much slower)."),
     },
     # As 6 réguas de etapa: a interface acende o passo lendo "Etapa N/" ou
     # "Step N/" (src/App.tsx). Manter "<palavra> N/6" no começo.
     "main.step1": {
-        "pl": "[bold cyan]Krok 1/6 — Pobieranie dźwięku",
+        "pt": "[bold cyan]Etapa 1/6 — Obtendo áudio fonte",
         "en": "[bold cyan]Step 1/6 — Getting the source audio",
     },
     "main.step2": {
-        "pl": "[bold cyan]Krok 2/6 — Oddzielanie wokalu od podkładu (Demucs)",
+        "pt": "[bold cyan]Etapa 2/6 — Separando vocal/instrumental (Demucs)",
         "en": "[bold cyan]Step 2/6 — Separating vocals/instrumental (Demucs)",
     },
     "main.step3": {
-        "pl": "[bold cyan]Krok 3/6 — Wykrywanie BPM",
+        "pt": "[bold cyan]Etapa 3/6 — Detectando BPM",
         "en": "[bold cyan]Step 3/6 — Detecting BPM",
     },
     "main.step4": {
-        "pl": "[bold cyan]Krok 4/6 — Dopasowywanie tekstu do nagrania",
+        "pt": "[bold cyan]Etapa 4/6 — Alinhando letra ao áudio",
         "en": "[bold cyan]Step 4/6 — Aligning lyrics to audio",
     },
     "main.step5": {
-        "pl": "[bold cyan]Krok 5/6 — Pobieranie metadanych (okładka, rok, gatunek)",
+        "pt": "[bold cyan]Etapa 5/6 — Buscando metadados (capa, ano, gênero)",
         "en": "[bold cyan]Step 5/6 — Fetching metadata (cover, year, genre)",
     },
     "main.step6": {
-        "pl": "[bold cyan]Krok 6/6 — Wykrywanie wysokości dźwięków i tworzenie pliku .txt",
+        "pt": "[bold cyan]Etapa 6/6 — Extraindo pitch e montando o .txt",
         "en": "[bold cyan]Step 6/6 — Extracting pitch and building the .txt",
     },
     "main.audio_at": {
-        "pl": "[green]OK[/green] Dźwięk: {path}",
+        "pt": "[green]OK[/green] Áudio em: {path}",
         "en": "[green]OK[/green] Audio at: {path}",
     },
     "main.video_downloaded": {
-        "pl": "[green]OK[/green] Pobrano wideo: {path}",
+        "pt": "[green]OK[/green] Vídeo baixado: {path}",
         "en": "[green]OK[/green] Video downloaded: {path}",
     },
     "main.video_local": {
-        "pl": "[green]OK[/green] Plik jest filmem: będzie tłem #VIDEO w paczce ({path})",
+        "pt": "[green]OK[/green] O arquivo é um vídeo: vira o #VIDEO do pacote ({path})",
         "en": "[green]OK[/green] The file is a video: it becomes the package #VIDEO ({path})",
     },
     "main.bgvideo_downloading": {
-        "pl": "[cyan]—[/cyan] Pobieram teledysk na tło ({query})...",
+        "pt": "[cyan]—[/cyan] Baixando videoclipe de fundo ({query})...",
         "en": "[cyan]—[/cyan] Downloading background music video ({query})...",
     },
     "main.bgvideo_ok": {
-        "pl": "[green]OK[/green] Teledysk na tło: {path}",
+        "pt": "[green]OK[/green] Videoclipe de fundo: {path}",
         "en": "[green]OK[/green] Background music video: {path}",
     },
     "main.bgvideo_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się pobrać teledysku na tło - w paczce będzie tylko okładka.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui baixar um videoclipe de fundo - o pacote "
+               "seguirá apenas com a imagem de capa."),
         "en": ("[yellow]WARNING[/yellow] Could not download a background music video - the "
                "package will use only the cover image."),
     },
     "main.vocal_ok": {
-        "pl": "[green]OK[/green] Wokal: {path}",
+        "pt": "[green]OK[/green] Vocal: {path}",
         "en": "[green]OK[/green] Vocals: {path}",
     },
     "main.instrumental_ok": {
-        "pl": "[green]OK[/green] Podkład: {path}",
+        "pt": "[green]OK[/green] Instrumental: {path}",
         "en": "[green]OK[/green] Instrumental: {path}",
     },
     "main.separation_skipped": {
-        "pl": "[yellow]—[/yellow] Pominięto oddzielanie: plik zawiera już sam wokal. Podkład będzie ciszą; BPM i tonacja są mierzone z wokalu.",
+        "pt": ("[yellow]—[/yellow] Separação pulada: a entrada já é voz isolada. "
+               "O instrumental fica em silêncio; BPM e tom são medidos na voz."),
         "en": ("[yellow]—[/yellow] Separation skipped: the input is already isolated vocals. "
                "The instrumental is silence; BPM and key are measured on the vocals."),
     },
     "main.vocals_only_ignored": {
-        "pl": "[yellow]UWAGA[/yellow] Plik zawiera już sam wokal: opcje samego podkładu, chórków i osobnych ścieżek są ignorowane (nie ma podkładu).",
+        "pt": ("[yellow]AVISO[/yellow] Entrada já é voz isolada: backtrack, harmonias e faixas "
+               "separadas ignorados (não há instrumental para usar)."),
         "en": ("[yellow]WARNING[/yellow] Input is already isolated vocals: backtrack, harmonies "
                "and separate tracks ignored (there is no instrumental to use)."),
     },
     "main.bpm_ok": {
-        "pl": "[green]OK[/green] BPM: {bpm:.2f} (ta wartość trafia bez zmian do #BPM w pliku .txt)",
+        "pt": "[green]OK[/green] BPM: {bpm:.2f} (este valor BRUTO vai direto para #BPM no .txt)",
         "en": "[green]OK[/green] BPM: {bpm:.2f} (this RAW value goes straight into #BPM in the .txt)",
     },
     "main.bpm_auto_warn": {
-        "pl": "[yellow]UWAGA[/yellow] BPM wykryto automatycznie - sprawdź, zanim w pełni zaufasz.",
+        "pt": "[yellow]AVISO[/yellow] BPM detectado automaticamente - confira antes de confiar 100%.",
         "en": "[yellow]WARNING[/yellow] BPM detected automatically - check it before trusting it 100%.",
     },
     "main.whisper_model": {
-        "pl": "[cyan]Model rozpoznawania:[/cyan] {model}",
+        "pt": "[cyan]Modelo de reconhecimento:[/cyan] {model}",
         "en": "[cyan]Recognition model:[/cyan] {model}",
     },
     "main.whisper_on_cpu": {
-        "pl": "[cyan]Transkrypcja (Whisper) na procesorze; oddzielanie i dopasowanie na karcie graficznej.[/cyan]",
+        "pt": "[cyan]Transcrição (Whisper) na CPU; separação e alinhamento na GPU.[/cyan]",
         "en": "[cyan]Transcription (Whisper) on the CPU; separation and alignment on the GPU.[/cyan]",
     },
     "main.rescue4b_skip_duet": {
-        "pl": "[dim]Oszacowane: {pct:.0f}%, ale w duecie pomijam próbę z wydzielonym głosem głównym (zgubiłaby drugą osobę).[/dim]",
+        "pt": ("[dim]{pct:.0f}% interpoladas, mas em modo dueto o resgate por voz principal "
+               "isolada é pulado (descartaria o 2º cantor).[/dim]"),
         "en": ("[dim]{pct:.0f}% interpolated, but in duet mode the isolated-lead-vocal rescue "
                "is skipped (it would discard the 2nd singer).[/dim]"),
     },
     "main.rescue4b_try": {
-        "pl": "[yellow]—[/yellow] Oszacowane słowa: {pct:.0f}% - próbuję ratować wynik, oddzielając głos główny od chórków...",
+        "pt": ("[yellow]—[/yellow] {pct:.0f}% das palavras interpoladas - tentando resgate com "
+               "a voz principal isolada do coro/apoio..."),
         "en": ("[yellow]—[/yellow] {pct:.0f}% of the words interpolated - trying a rescue with "
                "the lead vocal isolated from the choir/backing vocals..."),
     },
     "main.rescue4b_ok": {
-        "pl": "[green]OK[/green] Poprawiono: oszacowane słowa {before} -> {after} (z wydzielonym głosem głównym).",
+        "pt": ("[green]OK[/green] Resgate melhorou: {before} -> {after} palavras interpoladas "
+               "(usando voz principal isolada)."),
         "en": ("[green]OK[/green] Rescue improved it: {before} -> {after} interpolated words "
                "(using the isolated lead vocal)."),
     },
     "main.rescue4b_no": {
-        "pl": "[dim]Bez poprawy (oszacowane {before} -> {after}) - zostaje dopasowanie na pełnym wokalu.[/dim]",
+        "pt": ("[dim]Resgate não melhorou ({before} -> {after} interpoladas) - mantendo o "
+               "alinhamento no stem combinado.[/dim]"),
         "en": ("[dim]Rescue did not improve it ({before} -> {after} interpolated) - keeping "
                "the alignment on the combined stem.[/dim]"),
     },
     "main.rescue4b_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się wydzielić głosu głównego ({err}) - zostaje dopasowanie na pełnym wokalu z Demucs.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui isolar a voz principal ({err}) - mantendo "
+               "o alinhamento no stem combinado do Demucs."),
         "en": ("[yellow]WARNING[/yellow] Could not isolate the lead vocal ({err}) - keeping "
                "the alignment on Demucs's combined stem."),
     },
     "main.rescue4d_try": {
-        "pl": "[yellow]—[/yellow] Nadal oszacowane: {pct:.0f}% - próbuję z czulszym wykrywaniem głosu...",
+        "pt": ("[yellow]—[/yellow] Ainda {pct:.0f}% interpoladas - tentando resgate com "
+               "detecção de voz mais sensível..."),
         "en": ("[yellow]—[/yellow] Still {pct:.0f}% interpolated - trying a rescue with more "
                "sensitive voice detection..."),
     },
     "main.rescue4d_ok": {
-        "pl": "[green]OK[/green] Poprawiono: oszacowane słowa {before} -> {after} (czulsze wykrywanie głosu).",
+        "pt": ("[green]OK[/green] Resgate melhorou: {before} -> {after} palavras interpoladas "
+               "(detecção de voz mais sensível)."),
         "en": ("[green]OK[/green] Rescue improved it: {before} -> {after} interpolated words "
                "(more sensitive voice detection)."),
     },
     "main.rescue4d_no": {
-        "pl": "[dim]Bez poprawy (oszacowane {before} -> {after}) - zostaje poprzednie dopasowanie.[/dim]",
+        "pt": ("[dim]Resgate não melhorou ({before} -> {after} interpoladas) - mantendo o "
+               "alinhamento anterior.[/dim]"),
         "en": ("[dim]Rescue did not improve it ({before} -> {after} interpolated) - keeping "
                "the previous alignment.[/dim]"),
     },
     "main.rescue4d_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Próba z czulszym wykrywaniem głosu nie powiodła się ({err}) - zostaje obecne dopasowanie.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui tentar o resgate com VAD sensível ({err}) - "
+               "mantendo o alinhamento que já temos."),
         "en": ("[yellow]WARNING[/yellow] Could not try the sensitive-VAD rescue ({err}) - "
                "keeping the alignment we already have."),
     },
     "main.rescue4c_try": {
-        "pl": "[yellow]—[/yellow] Oszacowane słowa: {pct:.0f}% - dopasowanie się załamało. Oddzielam wokal jeszcze raz (za każdym razem wychodzi inaczej) i dopasowuję ponownie...",
+        "pt": ("[yellow]—[/yellow] {pct:.0f}% das palavras interpoladas: o alinhamento "
+               "desabou. Separando o vocal de novo (a separação varia a cada tentativa) e "
+               "realinhando..."),
         "en": ("[yellow]—[/yellow] {pct:.0f}% of the words interpolated: the alignment "
                "collapsed. Separating the vocals again (the separation varies on every "
                "attempt) and realigning..."),
     },
     "main.rescue4c_ok": {
-        "pl": "[green]OK[/green] Drugie oddzielanie pomogło: oszacowane słowa {before} -> {after}.",
+        "pt": "[green]OK[/green] A 2ª separação salvou: {before} -> {after} palavras interpoladas.",
         "en": "[green]OK[/green] The 2nd separation saved it: {before} -> {after} interpolated words.",
     },
     "main.rescue4c_no": {
-        "pl": "[dim]Drugie oddzielanie nie pomogło (oszacowane {before} -> {after}) - zostaje pierwsze.[/dim]",
+        "pt": ("[dim]A 2ª separação não melhorou ({before} -> {after} interpoladas) - "
+               "mantendo a primeira.[/dim]"),
         "en": ("[dim]The 2nd separation did not improve it ({before} -> {after} interpolated) - "
                "keeping the first one.[/dim]"),
     },
     "main.rescue4c_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się ponownie oddzielić wokalu ({err}) - zostaje obecne dopasowanie.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui separar o vocal de novo ({err}) - "
+               "mantendo o alinhamento que já temos."),
         "en": ("[yellow]WARNING[/yellow] Could not separate the vocals again ({err}) - "
                "keeping the alignment we already have."),
     },
     "main.aligner_ctc": {
-        "pl": "[cyan]Dopasowuję cały tekst naraz do nagrania (CTC)...[/cyan]",
+        "pt": "[cyan]Alinhando a letra inteira de uma vez contra o áudio (CTC)...[/cyan]",
         "en": "[cyan]Aligning the whole lyrics at once against the audio (CTC)...[/cyan]",
     },
     "main.ctc_unsupported": {
-        "pl": "[dim]Tekst używa alfabetu nieznanego metodzie CTC - używam dopasowania z Whispera.[/dim]",
+        "pt": ("[dim]A letra usa um alfabeto que o alinhador CTC não conhece - usando o "
+               "alinhamento pelo Whisper.[/dim]"),
         "en": ("[dim]The lyrics use an alphabet the CTC aligner does not know - using the "
                "Whisper alignment.[/dim]"),
     },
     "main.ctc_failed": {
-        "pl": "[yellow]UWAGA[/yellow] Dopasowanie CTC nie powiodło się ({err}) - używam dopasowania z Whispera.",
+        "pt": ("[yellow]AVISO[/yellow] O alinhamento CTC falhou ({err}) - usando o "
+               "alinhamento pelo Whisper."),
         "en": ("[yellow]WARNING[/yellow] The CTC alignment failed ({err}) - using the "
                "Whisper alignment."),
     },
     "main.ctc_rescue4b_try": {
-        "pl": "[yellow]—[/yellow] Słowa w wersach o niskiej pewności: {pct:.0f}% - próbuję ratować wynik, oddzielając głos główny od chórków...",
+        "pt": ("[yellow]—[/yellow] {pct:.0f}% das palavras em linhas de confiança baixa - "
+               "tentando resgate com a voz principal isolada do coro/apoio..."),
         "en": ("[yellow]—[/yellow] {pct:.0f}% of the words in low-confidence lines - "
                "trying a rescue with the lead vocal isolated from the choir/backing vocals..."),
     },
     "main.ctc_fallback": {
-        "pl": "[yellow]—[/yellow] Słowa w wersach o niskiej pewności: {pct:.0f}% - w takim przypadku Whisper zwykle dopasowuje lepiej, więc go używam.",
+        "pt": ("[yellow]—[/yellow] {pct:.0f}% das palavras em linhas de confiança baixa - "
+               "nesse caso o alinhamento pelo Whisper costuma ser melhor; usando ele."),
         "en": ("[yellow]—[/yellow] {pct:.0f}% of the words in low-confidence lines - "
                "the Whisper alignment is usually better in that case; using it."),
     },
     "main.verify_try": {
-        "pl": "[cyan]Tryb weryfikacji:[/cyan] sprawdzam dopasowanie wers po wersie Whisperem (poprawia tylko oznaczanie podejrzanych wersów)...",
+        "pt": ("[cyan]Modo verificação:[/cyan] conferindo o alinhamento linha a linha com o "
+               "Whisper (só melhora a marca de linhas suspeitas)..."),
         "en": ("[cyan]Verification mode:[/cyan] checking the alignment line by line with "
                "Whisper (only improves the suspicious-line marks)..."),
     },
     "main.ctc_rescue_ok": {
-        "pl": "[green]OK[/green] Poprawiono: słowa w wersach o niskiej pewności {before:.0f}% -> {after:.0f}%.",
+        "pt": ("[green]OK[/green] Resgate melhorou: {before:.0f}% -> {after:.0f}% das palavras "
+               "em linhas de confiança baixa."),
         "en": ("[green]OK[/green] Rescue improved it: {before:.0f}% -> {after:.0f}% of the words "
                "in low-confidence lines."),
     },
     "main.ctc_rescue_no": {
-        "pl": "[dim]Bez poprawy (wersy o niskiej pewności {before:.0f}% -> {after:.0f}%) - zostaje poprzednie dopasowanie.[/dim]",
+        "pt": ("[dim]Resgate não melhorou ({before:.0f}% -> {after:.0f}% em linhas de confiança "
+               "baixa) - mantendo o alinhamento anterior.[/dim]"),
         "en": ("[dim]Rescue did not improve it ({before:.0f}% -> {after:.0f}% in low-confidence "
                "lines) - keeping the previous alignment.[/dim]"),
     },
     "main.ctc_breakdown": {
-        "pl": "    [dim]zmierzone: {ctc} / w wersach o niskiej pewności: {low} / bez liter do dopasowania (oszacowane): {interp}[/dim]",
+        "pt": ("    [dim]{ctc} medidas / {low} em linhas de confiança baixa / {interp} sem "
+               "letra alinhável (estimadas)[/dim]"),
         "en": ("    [dim]{ctc} measured / {low} in low-confidence lines / {interp} with no "
                "alignable letters (estimated)[/dim]"),
     },
     "main.ctc_low_warn": {
-        "pl": "[yellow]UWAGA[/yellow] {pct:.1f}% słów jest w wersach o niskiej pewności - warto sprawdzić w korekcie wersy zaznaczone na czerwono.",
+        "pt": ("[yellow]AVISO[/yellow] {pct:.1f}% das palavras estão em linhas de confiança "
+               "baixa - vale conferir as linhas marcadas em vermelho na revisão."),
         "en": ("[yellow]WARNING[/yellow] {pct:.1f}% of the words are in low-confidence lines - "
                "worth checking the lines marked in red in the review."),
     },
     "main.words_done": {
-        "pl": "[green]OK[/green] Przetworzone słowa: {n}.",
+        "pt": "[green]OK[/green] {n} palavras processadas.",
         "en": "[green]OK[/green] {n} words processed.",
     },
     "main.words_breakdown": {
-        "pl": "    [dim]dokładne: {anchor} / podobne: {fuzzy} / dopasowane w 2. przejściu: {realign} / początek wersu (.lrc): {lrc} / oszacowane: {interp}[/dim]",
+        "pt": ("    [dim]{anchor} âncora exata / {fuzzy} fuzzy / {realign} realinhadas no 2º "
+               "passe / {lrc} início de linha (.lrc) / {interp} interpoladas (estimadas)[/dim]"),
         "en": ("    [dim]{anchor} exact anchor / {fuzzy} fuzzy / {realign} realigned in the 2nd "
                "pass / {lrc} line start (.lrc) / {interp} interpolated (estimated)[/dim]"),
     },
     "main.interp_warn": {
-        "pl": "[yellow]UWAGA[/yellow] {pct:.1f}% słów jest oszacowanych (nie dało się ich zmierzyć w nagraniu, nawet w 2. przejściu) - najdłuższe ciągi: {runs}.",
+        "pt": ("[yellow]AVISO[/yellow] {pct:.1f}% das palavras ficaram interpoladas (não foi "
+               "possível medi-las no áudio, nem no 2º passe) - maiores sequências seguidas: "
+               "{runs}."),
         "en": ("[yellow]WARNING[/yellow] {pct:.1f}% of the words ended up interpolated (they "
                "could not be measured in the audio, not even in the 2nd pass) - longest "
                "consecutive runs: {runs}."),
     },
     "main.align_failed": {
-        "pl": "[bold red]UWAGA[/bold red] WIĘKSZOŚĆ słów ({pct:.0f}%) jest oszacowana - nie udało się rozpoznać śpiewu w tej piosence. Paczka pewnie będzie niezsynchronizowana.",
+        "pt": ("[bold red]ATENÇÃO[/bold red] A MAIORIA das palavras ({pct:.0f}%) é estimativa "
+               "- o alinhamento não conseguiu reconhecer o canto nesta música. O pacote "
+               "provavelmente sai fora de sincronia."),
         "en": ("[bold red]ATTENTION[/bold red] MOST of the words ({pct:.0f}%) are estimates "
                "- the alignment could not recognize the singing in this song. The package "
                "will probably be out of sync."),
     },
     "main.align_failed_hint": {
-        "pl": "    [yellow]WARTO WYGENEROWAĆ TĘ PIOSENKĘ PONOWNIE: oddzielanie wokalu za każdym razem wychodzi inaczej, a złe psuje całe dopasowanie. Druga próba zwykle się udaje. Jeśli problem się powtórzy, sprawdź, czy tekst pasuje do TEGO nagrania (przeszkadzają wersje koncertowe, remiksy i refren wpisany tylko raz).[/yellow]",
+        "pt": ("    [yellow]VALE GERAR ESTA MÚSICA DE NOVO: a separação de voz do Demucs varia a "
+               "cada tentativa (mesma entrada, saída diferente - verificado por hash), e uma "
+               "separação ruim derruba o alinhamento inteiro. Normalmente a 2ª tentativa "
+               "funciona. Se repetir, confira se a letra bate com ESTA gravação (versão ao "
+               "vivo, remix e refrão escrito uma vez só atrapalham).[/yellow]"),
         "en": ("    [yellow]IT IS WORTH GENERATING THIS SONG AGAIN: Demucs's voice separation "
                "varies on every attempt (same input, different output - verified by hash), "
                "and a bad separation brings the whole alignment down. The 2nd attempt usually "
@@ -355,31 +396,44 @@ MESSAGES: dict[str, dict[str, str]] = {
                "versions, remixes and a chorus written only once get in the way).[/yellow]"),
     },
     "main.recall_lrc_ok": {
-        "pl": "[green]OK[/green] Whisper rozpoznał niewiele ({recall:.0f}% słów), ale zsynchronizowany tekst został przyjęty i utrzymał dopasowanie (początki wersów: {lrc}, oszacowane: {pct:.1f}%).",
+        "pt": ("[green]OK[/green] O Whisper reconheceu pouco ({recall:.0f}% das palavras), mas "
+               "a letra sincronizada foi aceita e segurou o alinhamento ({lrc} inícios de "
+               "linha, {pct:.1f}% estimadas)."),
         "en": ("[green]OK[/green] Whisper recognized little ({recall:.0f}% of the words), but "
                "the synced lyrics were accepted and held the alignment ({lrc} line starts, "
                "{pct:.1f}% estimated)."),
     },
     "main.recall_low": {
-        "pl": "[bold red]UWAGA[/bold red] Rozpoznano mało tekstu ({recall:.0f}% słów) - Whisper mógł usłyszeć coś innego i zaczepić słowa w złym miejscu. Paczka może być niezsynchronizowana.",
+        "pt": ("[bold red]ATENÇÃO[/bold red] O reconhecimento da letra ficou baixo "
+               "({recall:.0f}% das palavras) - o Whisper pode ter entendido outra coisa e "
+               "ancorado no lugar errado. O pacote pode sair fora de sincronia."),
         "en": ("[bold red]ATTENTION[/bold red] Lyrics recognition was low ({recall:.0f}% of "
                "the words) - Whisper may have heard something else and anchored in the wrong "
                "place. The package may be out of sync."),
     },
     "main.recall_low_hint": {
-        "pl": "    [yellow]Sprawdź synchronizację i jeśli jest zła, WYGENERUJ PONOWNIE (oddzielanie wokalu za każdym razem wychodzi inaczej). Sprawdź też, czy tekst pasuje do TEGO nagrania.[/yellow]",
+        "pt": ("    [yellow]Vale conferir a sincronia e, se estiver ruim, GERAR DE NOVO (a "
+               "separação de voz varia a cada tentativa). Confira também se a letra bate com "
+               "ESTA gravação.[/yellow]"),
         "en": ("    [yellow]Worth checking the sync and, if it is bad, GENERATING AGAIN (the "
                "voice separation varies on every attempt). Also check that the lyrics match "
                "THIS recording.[/yellow]"),
     },
     "main.lang_mismatch": {
-        "pl": "[yellow]UWAGA[/yellow] Wybrany język to \"{chosen}\", ale wokal brzmi jak \"{detected}\" (pewność {pct:.0f}%). Automatyczna transkrypcja zostaje przy \"{chosen}\"; jeśli język jest zły, zmień go i wygeneruj ponownie.",
+        "pt": ("[yellow]AVISO[/yellow] O idioma escolhido é \"{chosen}\", mas a voz parece "
+               "\"{detected}\" ({pct:.0f}% de confiança). A auto-transcrição segue em "
+               "\"{chosen}\"; se o idioma estiver errado, troque e gere de novo."),
         "en": ("[yellow]WARNING[/yellow] The chosen language is \"{chosen}\", but the vocals "
                "sound like \"{detected}\" ({pct:.0f}% confidence). Auto-transcription keeps "
                "\"{chosen}\"; if the language is wrong, change it and generate again."),
     },
     "main.lyrics_short": {
-        "pl": "[yellow]UWAGA[/yellow] Podany tekst kończy się w {last:.1f} s, a nagranie trwa {duration:.1f} s ({uncovered:.1f} s bez słów na końcu). Zwykle oznacza to, że powtarzany refren lub fragment wpisano tylko raz (np. \"(2x)\"/\"(4x)\" zamiast pełnego tekstu). Jeśli tak jest, wpisz go tyle razy, ile jest śpiewany.",
+        "pt": ("[yellow]AVISO[/yellow] A letra fornecida termina em {last:.1f}s, mas o áudio "
+               "tem {duration:.1f}s ({uncovered:.1f}s sem nenhuma palavra no final). Isso "
+               "costuma acontecer quando um refrão/trecho repetido foi escrito só uma vez na "
+               "letra (ex.: letras de sites que usam \"(2x)\"/\"(4x)\" em vez de repetir o "
+               "texto por extenso). Se for o caso, reescreva a letra repetindo o trecho "
+               "tantas vezes quanto ele é cantado."),
         "en": ("[yellow]WARNING[/yellow] The lyrics provided end at {last:.1f}s, but the audio "
                "is {duration:.1f}s long ({uncovered:.1f}s with no words at the end). This "
                "usually happens when a repeated chorus/section was written only once in the "
@@ -388,130 +442,137 @@ MESSAGES: dict[str, dict[str, str]] = {
                "it is sung."),
     },
     "main.meta_ok": {
-        "pl": "[green]OK[/green] Metadane (źródło: {source}):",
+        "pt": "[green]OK[/green] Metadados (fonte: {source}):",
         "en": "[green]OK[/green] Metadata (source: {source}):",
     },
     "main.meta_detail": {
-        "pl": "    [dim]rok={year} / gatunek={genre} / okładka={cover} / tło={bg}[/dim]",
+        "pt": "    [dim]ano={year} / gênero={genre} / capa={cover} / fundo={bg}[/dim]",
         "en": "    [dim]year={year} / genre={genre} / cover={cover} / background={bg}[/dim]",
     },
     # Palavras soltas do resumo de metadados acima e da fonte ("arquivo" e
     # "nenhuma" são VALORES internos do metadata.source - traduzimos só na
     # hora de mostrar, sem mexer no dado).
-    "main.word_yes": {"pl": "tak", "en": "yes"},
-    "main.word_no": {"pl": "nie", "en": "no"},
-    "main.word_cover": {"pl": "okładka", "en": "cover"},
-    "main.meta_source_file": {"pl": "plik", "en": "file"},
-    "main.meta_source_none": {"pl": "brak", "en": "none"},
+    "main.word_yes": {"pt": "sim", "en": "yes"},
+    "main.word_no": {"pt": "não", "en": "no"},
+    "main.word_cover": {"pt": "capa", "en": "cover"},
+    "main.meta_source_file": {"pt": "arquivo", "en": "file"},
+    "main.meta_source_none": {"pt": "nenhuma", "en": "none"},
     "main.video_included": {
-        "pl": "[green]OK[/green] Wideo dołączone do paczki: {path}",
+        "pt": "[green]OK[/green] Vídeo incluído no pacote: {path}",
         "en": "[green]OK[/green] Video included in the package: {path}",
     },
     "main.stems_converting": {
-        "pl": "[cyan]Konwertuję osobne ścieżki (wokal/podkład)...[/cyan]",
+        "pt": "[cyan]Convertendo faixas separadas (voz/instrumental)...[/cyan]",
         "en": "[cyan]Converting separate tracks (vocals/instrumental)...[/cyan]",
     },
     "main.stems_ok": {
-        "pl": "[green]OK[/green] Osobne ścieżki w paczce: {vocals} / {instrumental}",
+        "pt": "[green]OK[/green] Faixas separadas no pacote: {vocals} / {instrumental}",
         "en": "[green]OK[/green] Separate tracks in the package: {vocals} / {instrumental}",
     },
     "main.stems_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się dołączyć osobnych ścieżek: {err}",
+        "pt": "[yellow]AVISO[/yellow] Não consegui incluir as faixas separadas: {err}",
         "en": "[yellow]WARNING[/yellow] Could not include the separate tracks: {err}",
     },
     "main.romanized": {
-        "pl": "[green]OK[/green] Tekst zapisany alfabetem łacińskim",
+        "pt": "[green]OK[/green] Letra romanizada (romaji)",
         "en": "[green]OK[/green] Lyrics romanized (romaji)",
     },
     "main.romanize_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się zapisać tekstu alfabetem łacińskim (czy pykakasi jest zainstalowane? uruchom ponownie konfigurację środowiska): {err}",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui romanizar (pykakasi instalado? rode o "
+               "setup do ambiente de novo): {err}"),
         "en": ("[yellow]WARNING[/yellow] Could not romanize (is pykakasi installed? run the "
                "environment setup again): {err}"),
     },
     "main.txt_ok": {
-        "pl": "[green]OK[/green] Utworzono plik UltraStar (Python): {path}",
+        "pt": "[green]OK[/green] Arquivo UltraStar gerado (Python): {path}",
         "en": "[green]OK[/green] UltraStar file generated (Python): {path}",
     },
     "main.json_ok": {
-        "pl": "[green]OK[/green] Zapisano pośredni plik JSON: {path}",
+        "pt": "[green]OK[/green] JSON intermediário exportado: {path}",
         "en": "[green]OK[/green] Intermediate JSON exported: {path}",
     },
     "main.harmonies_try": {
-        "pl": "[cyan]Odzyskuję chórki/harmonie...[/cyan]",
+        "pt": "[cyan]Recuperando vozes de apoio/harmonias...[/cyan]",
         "en": "[cyan]Recovering backing vocals/harmonies...[/cyan]",
     },
     "main.harmonies_ok": {
-        "pl": "[green]OK[/green] Chórki dodane do podkładu.",
+        "pt": "[green]OK[/green] Vozes de apoio somadas ao instrumental.",
         "en": "[green]OK[/green] Backing vocals mixed into the instrumental.",
     },
     "main.harmonies_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się odzyskać chórków: {err}. W paczce będzie zwykły podkład.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui recuperar as vozes de apoio: {err}. O "
+               "pacote sai com o instrumental normal."),
         "en": ("[yellow]WARNING[/yellow] Could not recover the backing vocals: {err}. The "
                "package comes out with the normal instrumental."),
     },
     # {instr} e {tone} são os marcadores opcionais abaixo (ou "").
     "main.audio_converted": {
-        "pl": "[green]OK[/green] Dźwięk {instr}{tone}przekonwertowany do .ogg: {path}",
+        "pt": "[green]OK[/green] Áudio {instr}{tone}convertido para .ogg: {path}",
         "en": "[green]OK[/green] Audio {instr}{tone}converted to .ogg: {path}",
     },
     "main.audio_tag_instrumental": {
-        "pl": "(PODKŁAD) ",
+        "pt": "(INSTRUMENTAL) ",
         "en": "(INSTRUMENTAL) ",
     },
     "main.audio_tag_tone": {
-        "pl": "(TONACJA {n:+d}) ",
+        "pt": "(TOM {n:+d}) ",
         "en": "(KEY {n:+d}) ",
     },
     "main.yarg_try": {
-        "pl": "[cyan]Eksportuję paczkę do YARG...[/cyan]",
+        "pt": "[cyan]Exportando pacote para o YARG...[/cyan]",
         "en": "[cyan]Exporting the package for YARG...[/cyan]",
     },
     "main.yarg_ok": {
-        "pl": "[green]OK[/green] Folder YARG gotowy: {path}",
+        "pt": "[green]OK[/green] Pasta YARG pronta: {path}",
         "en": "[green]OK[/green] YARG folder ready: {path}",
     },
     "main.yarg_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Eksport do YARG nie powiódł się: {err}. Paczka UltraStar jest w porządku.",
+        "pt": "[yellow]AVISO[/yellow] Não consegui exportar para o YARG: {err}. O pacote UltraStar está OK.",
         "en": "[yellow]WARNING[/yellow] Could not export for YARG: {err}. The UltraStar package is OK.",
     },
     "main.mp4_no_libass": {
-        "pl": "[yellow]UWAGA[/yellow] Znaleziony ffmpeg nie obsługuje napisów (libass), więc nie można umieścić tekstu na filmie. Paczka UltraStar jest w porządku. Uruchom ponownie konfigurację środowiska, żeby pobrać pełny ffmpeg.",
+        "pt": ("[yellow]AVISO[/yellow] O ffmpeg encontrado não tem suporte a legendas "
+               "(libass), então não dá para gravar a letra no vídeo. O pacote UltraStar está "
+               "OK. Rode o setup do ambiente de novo para baixar o ffmpeg completo."),
         "en": ("[yellow]WARNING[/yellow] The ffmpeg found has no subtitle support (libass), "
                "so the lyrics cannot be burned into the video. The UltraStar package is OK. "
                "Run the environment setup again to download the full ffmpeg."),
     },
     "main.mp4_rendering": {
-        "pl": "[cyan]Tworzę wideo karaoke (.mp4)...[/cyan]",
+        "pt": "[cyan]Renderizando vídeo de karaokê (.mp4)...[/cyan]",
         "en": "[cyan]Rendering the karaoke video (.mp4)...[/cyan]",
     },
     "main.mp4_ok": {
-        "pl": "[green]OK[/green] Wideo karaoke gotowe: {path}",
+        "pt": "[green]OK[/green] Vídeo de karaokê pronto: {path}",
         "en": "[green]OK[/green] Karaoke video ready: {path}",
     },
     "main.mp4_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się utworzyć wideo karaoke: {err}. Paczka UltraStar jest w porządku.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui renderizar o vídeo de karaokê: {err}. O "
+               "pacote UltraStar está OK."),
         "en": ("[yellow]WARNING[/yellow] Could not render the karaoke video: {err}. The "
                "UltraStar package is OK."),
     },
     "main.clean_ok": {
-        "pl": "[green]OK[/green] Usunięto pliki pośrednie: {path}",
+        "pt": "[green]OK[/green] Intermediários removidos: {path}",
         "en": "[green]OK[/green] Intermediate files removed: {path}",
     },
     "main.clean_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się usunąć folderu z plikami pośrednimi ({path}): {err}. Gotowa paczka jest w porządku; folder można usunąć ręcznie.",
+        "pt": ("[yellow]AVISO[/yellow] Não consegui remover a pasta de intermediários "
+               "({path}): {err}. O pacote final está OK; a pasta pode ser apagada à mão."),
         "en": ("[yellow]WARNING[/yellow] Could not remove the intermediate files folder "
                "({path}): {err}. The final package is OK; the folder can be deleted by hand."),
     },
     "main.done": {
-        "pl": "[bold green]Przetwarzanie zakończone",
+        "pt": "[bold green]Pipeline concluída",
         "en": "[bold green]Pipeline finished",
     },
     "main.out_ready": {
-        "pl": "Folder gotowy: [bold]{path}[/bold]",
+        "pt": "Pasta pronta em: [bold]{path}[/bold]",
         "en": "Folder ready at: [bold]{path}[/bold]",
     },
     "main.reminder": {
-        "pl": "[yellow]Przypomnienie:[/yellow] zanim uznasz plik .txt za gotowy, przejrzyj go i sprawdź w UltraStar Deluxe.",
+        "pt": ("[yellow]Lembrete:[/yellow] confira o .txt manualmente contra a spec oficial e "
+               "teste carregando no UltraStar Deluxe antes de considerar definitivo."),
         "en": ("[yellow]Reminder:[/yellow] check the .txt by hand against the official spec and "
                "test it by loading it in UltraStar Deluxe before considering it final."),
     },
@@ -519,119 +580,132 @@ MESSAGES: dict[str, dict[str, str]] = {
     # --------------------------------------------------------- download.py
     # Estas viram a mensagem de ERRO que a interface mostra quando o download
     # falha (a exceção sobe até o _job_status.json) - não só log.
-    "download.what_audio": {"pl": "dźwięku", "en": "the audio"},
-    "download.what_video": {"pl": "wideo", "en": "the video"},
-    "download.what_bgvideo": {"pl": "teledysku na tło", "en": "the background music video"},
+    "download.what_audio": {"pt": "o áudio", "en": "the audio"},
+    "download.what_video": {"pt": "o vídeo", "en": "the video"},
+    "download.what_bgvideo": {"pt": "o videoclipe de fundo", "en": "the background music video"},
     "download.cause_age": {
-        "pl": "Film ma ograniczenie wiekowe i wymaga zalogowania do YouTube. Wybierz swoją przeglądarkę w polu \"Ciasteczka YouTube\" (w opcjach) i wygeneruj ponownie.",
+        "pt": ("O vídeo tem restrição de idade e exige login no YouTube. Escolha o seu "
+               "navegador em \"Cookies do YouTube\" (nas opções) e gere de novo."),
         "en": ("The video is age-restricted and requires a YouTube login. Pick your browser "
                "under \"YouTube cookies\" (in the options) and generate again."),
     },
     "download.cause_private": {
-        "pl": "Film jest prywatny.",
+        "pt": "O vídeo é privado.",
         "en": "The video is private.",
     },
     "download.cause_unavailable": {
-        "pl": "Film jest niedostępny (usunięty albo zablokowany w Twoim regionie).",
+        "pt": "O vídeo não está disponível (removido ou bloqueado na sua região).",
         "en": "The video is not available (removed or blocked in your region).",
     },
     "download.cause_bot": {
-        "pl": "YouTube zażądał potwierdzenia, że nie jesteś botem. W polu \"Ciasteczka YouTube\" (w opcjach) wybierz przeglądarkę, w której jesteś zalogowany do YouTube, i wygeneruj ponownie.",
+        "pt": ("O YouTube pediu verificação de robô para este vídeo. Escolha o navegador em "
+               "que você está logado no YouTube em \"Cookies do YouTube\" (nas opções) e gere de novo."),
         "en": ("YouTube asked for a bot check for this video. Pick the browser you are signed "
                "in to YouTube with under \"YouTube cookies\" (in the options) and generate again."),
     },
     "download.cause_format": {
-        "pl": "YouTube nie udostępnił dla tego filmu żadnego zgodnego formatu.",
+        "pt": "O YouTube não ofereceu nenhum formato compatível para este vídeo.",
         "en": "YouTube did not offer any compatible format for this video.",
     },
     "download.cause_cookies_locked": {
-        "pl": "Brak dostępu do ciasteczek przeglądarki (przeglądarka jest otwarta i zablokowała ich plik). Zamknij ją całkowicie albo ustaw \"Ciasteczka YouTube\" na \"Wyłączone\" w opcjach.",
+        "pt": ("Não foi possível acessar os cookies do navegador (o Chrome/navegador está aberto "
+               "e bloqueou o arquivo de cookies). Feche o navegador completamente ou mude "
+               "\"Cookies do YouTube\" para \"Desligado\" nas opções."),
         "en": ("Could not access browser cookies (Chrome/browser is open and locked its cookie file). "
                "Close the browser completely or set \"YouTube cookies\" to \"Off\" in options."),
     },
     "download.cause_403": {
-        "pl": "YouTube odmówił pobrania (403). Zwykle to chwilowe.",
+        "pt": "O YouTube recusou o download (403). Costuma ser temporário.",
         "en": "YouTube refused the download (403). This is usually temporary.",
     },
     "download.cause_unknown": {
-        "pl": "yt-dlp nie zadziałał i nie podał przyczyny",
+        "pt": "o yt-dlp falhou sem dizer o motivo",
         "en": "yt-dlp failed without saying why",
     },
     "download.retrying": {
-        "pl": "[download] YouTube odmówił ({err}). Zwykle to chwilowe - próbuję jeszcze raz...",
+        "pt": ("[download] O YouTube recusou ({err}). Isso costuma ser temporário - tentando "
+               "mais uma vez..."),
         "en": ("[download] YouTube refused ({err}). This is usually temporary - trying "
                "once more..."),
     },
     "download.failed": {
-        "pl": "Nie udało się pobrać {what} z YouTube. {detail} Jeśli problem się powtarza, użyj trybu PLIK Z DYSKU (wskaż programowi plik z piosenką) albo zaktualizuj yt-dlp - YouTube często się zmienia i yt-dlp musi za nim nadążać.",
+        "pt": ("Não consegui baixar {what} do YouTube. {detail} Se persistir, use o modo "
+               "ARQUIVO LOCAL (baixe a música por fora e aponte o app para ela) ou atualize o "
+               "yt-dlp - o YouTube muda com frequência e o yt-dlp precisa acompanhar."),
         "en": ("Could not download {what} from YouTube. {detail} If it persists, use LOCAL "
                "FILE mode (download the song elsewhere and point the app to it) or update "
                "yt-dlp - YouTube changes often and yt-dlp has to keep up."),
     },
     "download.audio_missing": {
-        "pl": "yt-dlp zadziałał, ale nie znaleziono {path}.",
+        "pt": "yt-dlp rodou mas {path} não foi encontrado.",
         "en": "yt-dlp ran but {path} was not found.",
     },
     "download.video_missing": {
-        "pl": "yt-dlp zadziałał, ale nie znaleziono wideo w {path}",
+        "pt": "yt-dlp rodou mas nenhum vídeo foi encontrado em {path}",
         "en": "yt-dlp ran but no video was found in {path}",
     },
     "download.extract_failed": {
-        "pl": "Nie udało się wydobyć dźwięku z pobranego wideo: {path}",
+        "pt": "Falha ao extrair áudio do vídeo baixado: {path}",
         "en": "Failed to extract the audio from the downloaded video: {path}",
     },
     "download.bgvideo_reuse": {
-        "pl": "[OK] Teledysk na tło jest już pobrany, używam go ponownie: {path}",
+        "pt": "[OK] Videoclipe de fundo já baixado, reaproveitando: {path}",
         "en": "[OK] Background music video already downloaded, reusing: {path}",
     },
     "download.bgvideo_failed": {
-        "pl": "[UWAGA] Pobranie teledysku na tło nie powiodło się (kontynuuję bez wideo): {err}",
+        "pt": "[AVISO] Download do videoclipe de fundo falhou (seguindo sem vídeo): {err}",
         "en": "[WARNING] Background music video download failed (continuing without video): {err}",
     },
     "download.bgvideo_none": {
-        "pl": "[UWAGA] yt-dlp zadziałał, ale nie znaleziono teledysku na tło (kontynuuję bez wideo).",
+        "pt": "[AVISO] yt-dlp rodou mas nenhum vídeo de fundo foi encontrado (seguindo sem vídeo).",
         "en": "[WARNING] yt-dlp ran but no background video was found (continuing without video).",
     },
     "download.need_source": {
-        "pl": "Podaj --url (YouTube) albo --file (plik mp3/wav z dysku).",
+        "pt": "Forneça --url (YouTube) ou --file (mp3/wav local).",
         "en": "Provide --url (YouTube) or --file (local mp3/wav).",
     },
 
     # --------------------------------------------------------- separate.py
     "separate.diag_before": {
-        "pl": "[DIAG] Uruchamiam podproces: {cmd}",
+        "pt": "[DIAG] Prestes a chamar subprocess: {cmd}",
         "en": "[DIAG] About to call subprocess: {cmd}",
     },
     "separate.diag_after": {
-        "pl": "[DIAG] Podproces Demucs zakończył się poprawnie.",
+        "pt": "[DIAG] subprocess do Demucs retornou com sucesso.",
         "en": "[DIAG] Demucs subprocess returned successfully.",
     },
     "separate.no_stems": {
-        "pl": "Demucs zadziałał, ale nie znaleziono oczekiwanych ścieżek w {path}. Sprawdź zainstalowaną wersję demucs (układ folderów może się różnić).",
+        "pt": ("Demucs rodou mas não encontrei os stems esperados em {path}. Confira a versão "
+               "do demucs instalada (a estrutura de pastas pode variar)."),
         "en": ("Demucs ran but I did not find the expected stems in {path}. Check the "
                "installed demucs version (the folder layout may vary)."),
     },
     "separate.no_lead": {
-        "pl": "audio-separator zadziałał, ale nie znaleziono wydzielonego głosu głównego w {path} (zgłoszone pliki: {files}).",
+        "pt": ("audio-separator rodou mas não encontrei a voz principal isolada em {path} "
+               "(saída reportada: {files})."),
         "en": ("audio-separator ran but I did not find the isolated lead vocal in {path} "
                "(reported output: {files})."),
     },
     "separate.no_backing": {
-        "pl": "audio-separator zadziałał, ale nie znaleziono ścieżki chórków w {path} (utworzone pliki: {files}).",
+        "pt": ("audio-separator rodou mas não achei o stem de vozes de apoio em {path} "
+               "(arquivos gerados: {files})."),
         "en": ("audio-separator ran but I did not find the backing vocals stem in {path} "
                "(files produced: {files})."),
     },
 
     # --------------------------------------------------------- beatgrid.py
     "beatgrid.manual_out_of_range": {
-        "pl": "[BPM] Użyto ręcznie podanej wartości {bpm:.2f}. Uwaga: poza zakresem {lo:.0f}-{hi:.0f} siatka jest mniej dokładna (1 uderzenie = {beat_ms:.0f} ms), więc nuty są mocniej zaokrąglane. Podwojenie tego samego tempa daje tę samą piosenkę z dokładniejszymi nutami.",
+        "pt": ("[BPM] Manual {bpm:.2f} usado como veio. Nota: fora da faixa {lo:.0f}-{hi:.0f} "
+               "a grade fica mais grossa (1 beat = {beat_ms:.0f} ms), o que arredonda mais as "
+               "notas. Um múltiplo por 2 do mesmo andamento dá a mesma música com notas mais "
+               "precisas."),
         "en": ("[BPM] Manual {bpm:.2f} used as given. Note: outside the {lo:.0f}-{hi:.0f} range "
                "the grid gets coarser (1 beat = {beat_ms:.0f} ms), which rounds the notes "
                "more. Multiplying the same tempo by 2 gives the same song with more precise "
                "notes."),
     },
     "beatgrid.octave_fix": {
-        "pl": "[BPM] Korekta podwojenia tempa: {raw:.2f} -> {bpm:.2f} (docelowy zakres {lo:.0f}-{hi:.0f})",
+        "pt": "[BPM] Correcao de oitava: {raw:.2f} -> {bpm:.2f} (faixa alvo {lo:.0f}-{hi:.0f})",
         "en": "[BPM] Octave correction: {raw:.2f} -> {bpm:.2f} (target range {lo:.0f}-{hi:.0f})",
     },
 
@@ -639,7 +713,9 @@ MESSAGES: dict[str, dict[str, str]] = {
     # Antes saía em pt E en na mesma mensagem (29/09/2026: agora sai uma só,
     # no idioma da interface).
     "build_song.out_of_order": {
-        "pl": "[UWAGA] Nuty w złej kolejności: {n} (nuty {pairs}): czas jakiegoś słowa wyszedł błędnie. Zostały bez zmian, żeby były widoczne w korekcie - sprawdź je i popraw przed użyciem piosenki.",
+        "pt": ("[AVISO] {n} nota(s) fora de ordem no tempo (notas {pairs}): um tempo de "
+               "palavra veio errado do alinhamento. Deixadas como estão para a tela de "
+               "revisão mostrar - confira e corrija antes de usar a música."),
         "en": ("[WARNING] {n} note(s) out of time order (notes {pairs}): a word timing came "
                "out wrong from alignment. Left as they are so the review screen shows them - "
                "check and fix them before using the song."),
@@ -647,275 +723,295 @@ MESSAGES: dict[str, dict[str, str]] = {
 
     # ------------------------------------------------- ultrastar_writer.py
     "writer.overlaps_header": {
-        "pl": "[UWAGA] Przed zapisem wykryto nakładające się nuty:",
+        "pt": "[ATENÇÃO] Overlaps detectados antes de salvar:",
         "en": "[ATTENTION] Overlaps detected before saving:",
     },
     "writer.overlap": {
-        "pl": "Nuta {i} (koniec={end}) nakłada się na nutę {j} (początek={start})",
+        "pt": "Sobreposição entre nota {i} (fim={end}) e nota {j} (início={start})",
         "en": "Overlap between note {i} (end={end}) and note {j} (start={start})",
     },
 
     # ------------------------------------------------------------ align.py
     "align.ctc_model_fallback": {
-        "pl": "[UWAGA] Nie udało się wczytać modelu dopasowania dla tego języka ({model}): {err} - używam modelu wielojęzycznego.",
+        "pt": ("[AVISO] Não consegui carregar o modelo de alinhamento do "
+               "idioma ({model}): {err} - usando o modelo multilíngue."),
         "en": ("[WARNING] Couldn't load the language's alignment model "
                "({model}): {err} - using the multilingual model."),
     },
     "align.unwritten_repeat": {
-        "pl": "[UWAGA] Śpiewany fragment bez tekstu {start}-{end} wygląda na powtórzenie \"{text}\", które w tekście występuje mniej razy, niż jest śpiewane (refren wpisany tylko raz, \"(2x)\", \"[Refren]\"). Jeśli tak jest, wpisz każde powtórzenie w całości i wygeneruj ponownie: synchronizacja w pobliżu może być błędna.",
+        "pt": ("[AVISO] Trecho cantado sem letra em {start}-{end} parece repetir \"{text}\", "
+               "que a letra traz menos vezes do que é cantado (refrão escrito uma vez só, "
+               "\"(2x)\", \"[Refrão]\"). Se for o caso, escreva o trecho por extenso a cada "
+               "repetição e gere de novo: a sincronia em volta dele pode ter saído errada."),
         "en": ("[WARNING] Sung passage with no lyrics at {start}-{end} seems to repeat "
                "\"{text}\", which the lyrics contain fewer times than it is sung (chorus "
                "written only once, \"(2x)\", \"[Chorus]\"). If so, write the passage out at "
                "every repetition and generate again: the sync around it may be wrong."),
     },
     "align.ctc_lrc_blocks": {
-        "pl": "[INFO] Zsynchronizowany tekst ZATWIERDZONY przez użytkownika - dopasowanie trzyma się początków wersów sprawdzonych na słuch: {n}.",
+        "pt": ("[INFO] Letra sincronizada APROVADA pelo usuário - {n} inícios de linha "
+               "conferidos de ouvido limitam o alinhamento."),
         "en": ("[INFO] Synced lyrics APPROVED by the user - {n} line starts checked by ear "
                "bound the alignment."),
     },
     "align.lrc_approved": {
-        "pl": "[INFO] Zsynchronizowany tekst ZATWIERDZONY przez użytkownika - początki wersów sprawdzone na słuch mają pierwszeństwo przed Whisperem, a kontrole długości i rozpoznania nie obowiązują.",
+        "pt": ("[INFO] Letra sincronizada APROVADA pelo usuário - os inícios de linha "
+               "conferidos de ouvido mandam sobre as âncoras do Whisper, e as checagens de "
+               "duração/reconhecimento não se aplicam."),
         "en": ("[INFO] Synced lyrics APPROVED by the user - the line starts checked by ear "
                "override Whisper's anchors, and the duration/recognition checks do not "
                "apply."),
     },
     "align.approved_seeded": {
-        "pl": "[INFO] Zatwierdzony tekst: użyte początki wersów: {n} (pierwszeństwo).",
+        "pt": "[INFO] Letra aprovada: {n} inícios de linha semeados (prioritários).",
         "en": "[INFO] Approved lyrics: {n} line starts seeded (priority).",
     },
     "align.approved_demoted": {
-        "pl": "[INFO] Zatwierdzony tekst: odrzucone nieprawdopodobne punkty zaczepienia: {n}.",
+        "pt": "[INFO] Letra aprovada: {n} âncoras implausíveis demovidas.",
         "en": "[INFO] Approved lyrics: {n} implausible anchors demoted.",
     },
     "align.lrc_mismatch": {
-        "pl": "[UWAGA] Pominięto zsynchronizowany tekst (.lrc): jego długość nie pasuje do pobranego nagrania (pewnie inna wersja - koncert, remiks, skrót). Dopasowanie korzysta tylko z Whispera i wymuszonego dopasowania.",
+        "pt": ("[AVISO] Letra sincronizada (.lrc) ignorada: a duração implícita não bate com "
+               "a gravação baixada (provável versão diferente - ao vivo, remix, edição). O "
+               "alinhamento segue só com Whisper + forced alignment."),
         "en": ("[WARNING] Synced lyrics (.lrc) ignored: their implied duration does not match "
                "the downloaded recording (probably a different version - live, remix, edit). "
                "Alignment continues with Whisper + forced alignment only."),
     },
     "align.lrc_trusted": {
-        "pl": "[INFO] Słabe rozpoznanie ({recall:.0f}%), ale długość .lrc pasuje - początki wersów z .lrc mają teraz pierwszeństwo przed Whisperem.",
+        "pt": ("[INFO] Reconhecimento baixo ({recall:.0f}%) e .lrc com duração compatível - "
+               "os inícios de linha da letra sincronizada passam a ter prioridade sobre as "
+               "âncoras do Whisper."),
         "en": ("[INFO] Low recognition ({recall:.0f}%) and a .lrc with a compatible duration - "
                "the synced lyrics' line starts now take priority over Whisper's anchors."),
     },
     "align.lrc_seeded_priority": {
-        "pl": "[INFO] Punkty z .lrc: użyte początki wersów: {n} (pierwszeństwo).",
+        "pt": "[INFO] Âncoras de linha do .lrc: {n} inícios de linha semeados (prioritários).",
         "en": "[INFO] .lrc line anchors: {n} line starts seeded (priority).",
     },
     "align.lrc_demoted": {
-        "pl": "[INFO] Punkty z .lrc: odrzucone nieprawdopodobne punkty zaczepienia: {n}.",
+        "pt": "[INFO] Âncoras de linha do .lrc: {n} âncoras implausíveis demovidas.",
         "en": "[INFO] .lrc line anchors: {n} implausible anchors demoted.",
     },
     "align.lrc_offset": {
-        "pl": "[INFO] Plik .lrc był przesunięty o {offset:+.2f} s względem nagrania (według Whispera) - czasy poprawiono.",
+        "pt": "[INFO] O .lrc estava deslocado {offset:+.2f} s em relação ao áudio (medido nas âncoras do Whisper) - tempos corrigidos.",
         "en": "[INFO] The .lrc was offset by {offset:+.2f} s from the audio (measured on Whisper's anchors) - timings corrected.",
     },
     "align.lrc_offset_rejected": {
-        "pl": "[INFO] Według Whispera plik .lrc był przesunięty o {offset:+.2f} s, ale nagranie tego nie potwierdziło - .lrc bez zmian.",
+        "pt": "[INFO] As âncoras do Whisper sugeriam o .lrc deslocado {offset:+.2f} s, mas o áudio não confirmou - .lrc mantido como está.",
         "en": "[INFO] Whisper's anchors suggested the .lrc was offset by {offset:+.2f} s, but the audio didn't confirm it - .lrc left as is.",
     },
     "align.lrc_seeded": {
-        "pl": "[INFO] Punkty z .lrc: użyte początki wersów: {n}.",
+        "pt": "[INFO] Âncoras de linha do .lrc: {n} inícios de linha semeados.",
         "en": "[INFO] .lrc line anchors: {n} line starts seeded.",
     },
     "align.realigned": {
-        "pl": "[INFO] Ponowne dopasowanie w oknach: słowa zmierzone w 2. przejściu: {n}.",
+        "pt": "[INFO] Realinhamento de janela: {n} palavras medidas no 2º passe.",
         "en": "[INFO] Window realignment: {n} words measured in the 2nd pass.",
     },
 
     # --------------------------------------------------------- metadata.py
     # Prefixo "[metadata]" igual nos dois idiomas (é o nome do módulo).
     "metadata.tags_failed": {
-        "pl": "[metadata] uwaga: nie udało się odczytać tagów z pliku ({err}) - kontynuuję bez nich.",
+        "pt": "[metadata] aviso: falha ao ler tags embutidas ({err}) - seguindo sem elas.",
         "en": "[metadata] warning: failed to read embedded tags ({err}) - continuing without them.",
     },
     "metadata.mb_search_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie w MusicBrainz nie powiodło się ({err}) - kontynuuję bez niego.",
+        "pt": "[metadata] aviso: busca no MusicBrainz falhou ({err}) - seguindo sem ela.",
         "en": "[metadata] warning: MusicBrainz search failed ({err}) - continuing without it.",
     },
     "metadata.mb_release_failed": {
-        "pl": "[metadata] uwaga: nie udało się pobrać wydania z MusicBrainz ({err}).",
+        "pt": "[metadata] aviso: lookup de release no MusicBrainz falhou ({err}).",
         "en": "[metadata] warning: MusicBrainz release lookup failed ({err}).",
     },
     "metadata.caa_failed": {
-        "pl": "[metadata] uwaga: nie udało się pobrać okładki z Cover Art Archive ({err}).",
+        "pt": "[metadata] aviso: download da capa no Cover Art Archive falhou ({err}).",
         "en": "[metadata] warning: cover download from the Cover Art Archive failed ({err}).",
     },
     "metadata.itunes_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie w iTunes nie powiodło się ({err}) - kontynuuję bez niego.",
+        "pt": "[metadata] aviso: busca no iTunes falhou ({err}) - seguindo sem ela.",
         "en": "[metadata] warning: iTunes search failed ({err}) - continuing without it.",
     },
     "metadata.itunes_cover_failed": {
-        "pl": "[metadata] uwaga: nie udało się pobrać okładki z iTunes ({err}).",
+        "pt": "[metadata] aviso: download da capa do iTunes falhou ({err}).",
         "en": "[metadata] warning: iTunes cover download failed ({err}).",
     },
     "metadata.deezer_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie/okładka z Deezera nie powiodły się ({err}) - kontynuuję bez niego.",
+        "pt": "[metadata] aviso: busca/capa no Deezer falhou ({err}) - seguindo sem ela.",
         "en": "[metadata] warning: Deezer search/cover failed ({err}) - continuing without it.",
     },
     "metadata.mb_artist_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie wykonawcy w MusicBrainz nie powiodło się ({err}).",
+        "pt": "[metadata] aviso: busca de artista no MusicBrainz falhou ({err}).",
         "en": "[metadata] warning: MusicBrainz artist search failed ({err}).",
     },
     "metadata.fanart_no_key": {
-        "pl": "[metadata] fanart.tv: brak FANARTTV_API_KEY - pomijam tło.",
+        "pt": "[metadata] fanart.tv: FANARTTV_API_KEY não definido neste processo - background pulado.",
         "en": "[metadata] fanart.tv: FANARTTV_API_KEY not set in this process - background skipped.",
     },
     "metadata.fanart_failed": {
-        "pl": "[metadata] uwaga: zapytanie do fanart.tv nie powiodło się ({err}) - kontynuuję bez tła.",
+        "pt": "[metadata] aviso: consulta ao fanart.tv falhou ({err}) - seguindo sem background.",
         "en": "[metadata] warning: fanart.tv query failed ({err}) - continuing without a background.",
     },
     "metadata.fanart_bg_failed": {
-        "pl": "[metadata] uwaga: nie udało się pobrać tła z fanart.tv ({err}).",
+        "pt": "[metadata] aviso: download do background do fanart.tv falhou ({err}).",
         "en": "[metadata] warning: fanart.tv background download failed ({err}).",
     },
     "metadata.lastfm_no_key": {
-        "pl": "[metadata] Last.fm: brak LASTFM_API_KEY - pomijam to źródło.",
+        "pt": "[metadata] Last.fm: LASTFM_API_KEY não definido neste processo - fonte pulada.",
         "en": "[metadata] Last.fm: LASTFM_API_KEY not set in this process - source skipped.",
     },
     "metadata.lastfm_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie w Last.fm nie powiodło się ({err}) - kontynuuję bez niego.",
+        "pt": "[metadata] aviso: busca no Last.fm falhou ({err}) - seguindo sem ela.",
         "en": "[metadata] warning: Last.fm search failed ({err}) - continuing without it.",
     },
     "metadata.lastfm_cover_failed": {
-        "pl": "[metadata] uwaga: nie udało się pobrać okładki z Last.fm ({err}).",
+        "pt": "[metadata] aviso: download da capa do Last.fm falhou ({err}).",
         "en": "[metadata] warning: Last.fm cover download failed ({err}).",
     },
     "metadata.discogs_no_key": {
-        "pl": "[metadata] Discogs: brak DISCOGS_TOKEN - pomijam to źródło.",
+        "pt": "[metadata] Discogs: DISCOGS_TOKEN não definido neste processo - fonte pulada.",
         "en": "[metadata] Discogs: DISCOGS_TOKEN not set in this process - source skipped.",
     },
     "metadata.discogs_no_image": {
-        "pl": "[metadata] Discogs: są wyniki, ale żaden nie ma przydatnego obrazu.",
+        "pt": "[metadata] Discogs: resultados encontrados, mas nenhum com imagem utilizável.",
         "en": "[metadata] Discogs: results found, but none with a usable image.",
     },
     "metadata.discogs_no_result": {
-        "pl": "[metadata] Discogs: brak wyników dla '{artist} - {title}'.",
+        "pt": "[metadata] Discogs: nenhum resultado para '{artist} - {title}'.",
         "en": "[metadata] Discogs: no results for '{artist} - {title}'.",
     },
     "metadata.discogs_failed": {
-        "pl": "[metadata] uwaga: wyszukiwanie/okładka z Discogs nie powiodły się ({err}) - kontynuuję bez niego.",
+        "pt": "[metadata] aviso: busca/capa no Discogs falhou ({err}) - seguindo sem ela.",
         "en": "[metadata] warning: Discogs search/cover failed ({err}) - continuing without it.",
     },
     "metadata.bad_cover": {
-        "pl": "[metadata] uwaga: nieprawidłowy obraz okładki ({err}).",
+        "pt": "[metadata] aviso: imagem de capa inválida/não processável ({err}).",
         "en": "[metadata] warning: invalid/unprocessable cover image ({err}).",
     },
     "realign.no_anchors": {
-        "pl": "Nie ustawiono kotwic.",
+        "pt": "Nenhuma âncora marcada.",
         "en": "No anchors set.",
     },
     "realign.out_of_order": {
-        "pl": "Kotwice wersów {a} i {b} są w złej kolejności czasowej.",
+        "pt": "As âncoras das linhas {a} e {b} estão fora de ordem no tempo.",
         "en": "The anchors of lines {a} and {b} are out of order in time.",
     },
     "realign.bad_line": {
-        "pl": "Kotwica na wersie, którego już nie ma (czy tekst zmienił się po jej ustawieniu?).",
+        "pt": "Âncora numa linha que não existe mais (a letra mudou depois de ancorar?).",
         "en": "Anchor on a line that no longer exists (did the lyrics change after anchoring?).",
     },
     "realign.hits_prev": {
-        "pl": "Kotwica wersu {line} wypada przed początkiem ostatniej nuty poprzedniego wersu: zakotwicz też poprzedni wers.",
+        "pt": "A âncora da linha {line} cai antes da última nota da linha anterior começar: ancore também a linha anterior.",
         "en": "The anchor of line {line} falls before the previous line's last note starts: anchor the previous line too.",
     },
     "realign.hits_next": {
-        "pl": "Kotwica wersu {line} wypada na początku następnego wersu lub po nim: zakotwicz też następny wers.",
+        "pt": "A âncora da linha {line} cai no início da linha seguinte ou depois: ancore também a linha seguinte.",
         "en": "The anchor of line {line} falls at or after the start of the next line: anchor the next line too.",
     },
     "realign.no_words": {
-        "pl": "Zakotwiczone wersy nie mają słów do dopasowania.",
+        "pt": "As linhas ancoradas não têm palavras para alinhar.",
         "en": "The anchored lines have no words to align.",
     },
     "realign.failed": {
-        "pl": "Tekst nie zmieścił się między kotwicami (za krótki fragment jak na ten tekst?).",
+        "pt": "O alinhamento não coube entre as âncoras (trecho curto demais para a letra?).",
         "en": "The alignment didn't fit between the anchors (section too short for the lyrics?).",
     },
     "realign.no_audio": {
-        "pl": "Nie znaleziono dźwięku piosenki w {path}.",
+        "pt": "Áudio da música não encontrado em {path}.",
         "en": "Song audio not found in {path}.",
     },
-    # ---------------------------------------------- added in mod. PL
+
+    # ------------------------------------------------- added by mod. PL
     "main.videogap": {
-        "pl": "[green]Synchronizacja wideo (#VIDEOGAP): {gap:+.2f} s[/green]",
+        "pt": "[green]Sincronia de vídeo (#VIDEOGAP): {gap:+.2f}s[/green]",
         "en": "[green]Video sync (#VIDEOGAP): {gap:+.2f}s[/green]",
     },
     "main.music_key": {
-        "pl": "[cyan]Wykryta tonacja (#TAGS): {music_key}[/cyan]",
+        "pt": "[cyan]Tom musical detectado (#TAGS): {music_key}[/cyan]",
         "en": "[cyan]Musical key detected (#TAGS): {music_key}[/cyan]",
     },
     "main.transcribe_start": {
-        "pl": "[yellow]Nie podano tekstu: spisuję go z nagrania za pomocą Whispera...[/yellow]",
+        "pt": "[yellow]Nenhuma letra fornecida: iniciando auto-transcrição pelo áudio com Whisper...[/yellow]",
         "en": "[yellow]No lyrics given: transcribing them from the audio with Whisper...[/yellow]",
     },
     "main.transcribe_none": {
-        "pl": "Nie udało się rozpoznać w nagraniu żadnych słów.",
+        "pt": "Auto-transcrição não detectou palavras no áudio.",
         "en": "The automatic transcription found no words in the audio.",
     },
     "main.transcribe_ok": {
-        "pl": "[green]Tekst spisany automatycznie, wersy: {n}.[/green]",
+        "pt": "[green]Auto-transcrição concluída: {n} linhas geradas.[/green]",
         "en": "[green]Automatic transcription finished: {n} lines.[/green]",
     },
     "main.missing_lyrics": {
-        "pl": "W tekście może brakować fragmentu {start}-{end}: \"{text}\"",
+        "pt": "Possível trecho de letra faltando em {start}-{end}: \"{text}\"",
         "en": "Possible missing lyrics at {start}-{end}: \"{text}\"",
     },
     "main.few_words": {
-        "pl": "[yellow]Mało słów jak na długość nagrania ({ppm:.1f} na minutę). Sprawdź w edytorze, czy tekst jest równo z muzyką.[/yellow]",
+        "pt": "[yellow]Densidade lírica incomumente baixa ({ppm:.1f} palavras/min). Verifique na tela de revisão se o alinhamento não colapsou.[/yellow]",
         "en": "[yellow]Very few words for the length of the recording ({ppm:.1f} per minute). Check in the editor that the lyrics are in sync.[/yellow]",
     },
     "server.ready": {
-        "pl": "[server] Moduł AI gotowy. Czekam na zadania...",
+        "pt": "[server] USKMaker sidecar persistente pronto. Aguardando jobs...",
         "en": "[server] AI module ready. Waiting for jobs...",
     },
     "repitch.no_song": {
-        "pl": "Nie znaleziono pliku song_data.json w {path}",
+        "pt": "Arquivo song_data.json não encontrado em {path}",
         "en": "song_data.json not found in {path}",
     },
     "repitch.no_audio": {
-        "pl": "Nie znaleziono wokalu piosenki w {path}",
+        "pt": "Áudio vocal não encontrado em {path}",
         "en": "Vocal audio not found in {path}",
     },
     "main.org_ok": {
-        "pl": "[green]OK[/green] Oryginał z wokalem zapisany w folderze piosenki: {path}",
+        "pt": "[green]OK[/green] Original com voz guardado na pasta da música: {path}",
         "en": "[green]OK[/green] Original with vocals kept in the song folder: {path}",
     },
     "main.org_fail": {
-        "pl": "[yellow]UWAGA[/yellow] Nie udało się zapisać kopii oryginału z wokalem: {err}. Piosenka jest w porządku.",
+        "pt": "[yellow]AVISO[/yellow] Não consegui guardar a cópia do original com voz: {err}. A música está em ordem.",
         "en": "[yellow]WARNING[/yellow] Could not keep a copy of the original with vocals: {err}. The song is fine.",
     },
     "audio.no_chart": {
-        "pl": "W folderze {path} nie ma pliku .txt piosenki.",
+        "pt": "Não há o .txt da música em {path}.",
         "en": "There is no song .txt in {path}.",
     },
     "audio.no_source": {
-        "pl": "Nie znaleziono pliku źródłowego: {path}",
+        "pt": "Arquivo de origem não encontrado: {path}",
         "en": "Source file not found: {path}",
     },
     "audio.no_voice": {
-        "pl": "W pliku {file} nie ma pełnego oryginału z wokalem, więc nie można z niego przebudować dźwięku. Wybierz inne źródło.",
+        "pt": "{file} não é o original completo com voz, então não dá para refazer o som a partir dele. Escolha outra origem.",
         "en": "{file} is not the full original with vocals, so the sound cannot be rebuilt from it. Pick another source.",
     },
     "audio.locked": {
-        "pl": "Nie można podmienić pliku {file}, bo używa go inny program (np. gra). Zamknij go i spróbuj ponownie.",
+        "pt": "Não dá para substituir {file} porque outro programa (o jogo, por exemplo) está usando o arquivo. Feche-o e tente de novo.",
         "en": "{file} cannot be replaced because another program (such as the game) is using it. Close it and try again.",
     },
     "assets.no_cover": {
-        "pl": "Nie znaleziono okładki. Program szuka jej po wykonawcy i tytule.",
+        "pt": "Capa não encontrada. O programa a procura pelo artista e pelo título.",
         "en": "No cover found. The program looks for it by artist and title.",
     },
     "assets.no_bg": {
-        "pl": "Nie znaleziono tła (wymaga klucza FANARTTV_API_KEY).",
+        "pt": "Fundo não encontrado (requer FANARTTV_API_KEY).",
         "en": "No background found (needs a FANARTTV_API_KEY).",
     },
     "assets.no_video": {
-        "pl": "Nie znaleziono teledysku.",
+        "pt": "Nenhum clipe encontrado.",
         "en": "No music video found.",
     },
     "assets.failed_images": {
-        "pl": "Nie udało się pobrać okładki lub tła: {err}",
+        "pt": "Não consegui baixar a capa ou o fundo: {err}",
         "en": "Could not download the cover or the background: {err}",
     },
     "assets.failed_video": {
-        "pl": "Nie udało się pobrać teledysku: {err}",
+        "pt": "Não consegui baixar o clipe: {err}",
         "en": "Could not download the music video: {err}",
     },
 }
+
+# Polish lives in its own file, so that updates of this one merge cleanly.
+from .i18n_pl import MESSAGES_PL  # noqa: E402
+
+for _key, _text in MESSAGES_PL.items():
+    MESSAGES[_key]["pl"] = _text
+
+set_ui_lang(os.environ.get("USKMAKER_LANG"))

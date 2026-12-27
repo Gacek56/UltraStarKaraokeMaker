@@ -1183,6 +1183,8 @@ button:focus-visible {
   border-radius: 12px;
   padding: 2rem 2.4rem;
   max-width: 420px;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   text-align: center;
 }
 .about-box h2 {
@@ -1199,31 +1201,33 @@ button:focus-visible {
   font-size: 0.88rem;
   line-height: 1.45;
 }
-.about-heart {
-  color: #e8e8ec;
-  font-size: 0.9rem;
-  margin: 1rem 0 0.4rem;
+.about-section {
+  margin: 1.1rem 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid #33333f;
+  font-size: 0.85rem;
 }
-.about-links {
+.about-section h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.92rem;
+}
+.about-section p {
+  margin: 0.3rem 0;
+}
+.about-section .mini-button {
+  margin-top: 0.4rem;
+}
+.about-section a {
+  color: #4f8ef7;
+}
+.about-section a:hover {
+  color: #7fabf9;
+}
+.about-link-failed {
+  color: #ff9fa8;
   font-size: 0.82rem;
-  margin-bottom: 1.2rem;
-}
-.about-links a {
-  color: #4f8ef7;
-}
-.about-support {
-  font-size: 0.78rem;
-  color: #77778a;
-  margin-bottom: 1.2rem;
-}
-.about-support a,
-.about-support .link-button {
-  color: #9a9aa8;
-  font-size: 0.78rem;
-}
-.about-support a:hover,
-.about-support .link-button:hover {
-  color: #4f8ef7;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .field-hint {
@@ -1309,6 +1313,7 @@ body { overflow: hidden; }
    status + botão LRCLIB à direita (o mockup) */
 .lyrics-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.35rem;
@@ -1350,8 +1355,14 @@ body { overflow: hidden; }
   color: #ff9fa8;
 }
 .lyrics-head-spacer { flex: 1; }
+/* mod. PL: nothing in this row shrinks or gets cut; the message has its own line */
+.lyrics-head > label,
+.lyrics-head > .lyrics-count,
+.lyrics-head > .mini-button { white-space: nowrap; }
+.lyrics-head > .lyrics-status { order: 1; flex-basis: 100%; }
 .tip-mark {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 13px;

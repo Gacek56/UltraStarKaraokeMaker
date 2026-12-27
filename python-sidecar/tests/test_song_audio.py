@@ -28,7 +28,8 @@ TXT = ("#TITLE:T\r\n#ARTIST:Zespół\r\n#MP3:A - T.mp3\r\n#AUDIO:A - T.mp3\r\n#B
 
 
 @pytest.fixture(autouse=True)
-def polish():
+def polish(monkeypatch):
+    monkeypatch.setenv("USKMAKER_LANG", "pl")
     set_ui_lang("pl")
     yield
     set_ui_lang(None)

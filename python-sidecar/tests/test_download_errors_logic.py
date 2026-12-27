@@ -69,11 +69,11 @@ def test_usa_o_ULTIMO_erro_quando_ha_varios():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("cru,esperado_contem", [
-    ("unable to download video data: HTTP Error 403: Forbidden", "odmówił"),
-    ("Sign in to confirm your age", "wiek"),
-    ("Private video", "prywatny"),
-    ("Video unavailable", "niedostępny"),
-    ("Requested format is not available", "format"),
+    ("unable to download video data: HTTP Error 403: Forbidden", "recusou"),
+    ("Sign in to confirm your age", "idade"),
+    ("Private video", "privado"),
+    ("Video unavailable", "disponível"),
+    ("Requested format is not available", "formato"),
 ])
 def test_causas_conhecidas_viram_frase_em_portugues(cru, esperado_contem):
     assert esperado_contem in _friendly_download_error(cru).lower()
@@ -169,8 +169,8 @@ def test_REGRESSAO_a_mensagem_nao_despeja_a_linha_de_comando(monkeypatch):
 
 def test_a_mensagem_diz_o_motivo_e_o_que_fazer(monkeypatch):
     msg = _mensagem_de_erro(monkeypatch, SAIDA_403).lower()
-    assert "odmówił" in msg or "403" in msg      # o motivo
-    assert "plik z dysku" in msg                # a saída prática
+    assert "recusou" in msg or "403" in msg      # o motivo
+    assert "arquivo local" in msg                # a saída prática
     assert "yt-dlp" in msg                       # a outra saída
 
 

@@ -138,7 +138,9 @@ fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn linked_to(p: &Path) -> Option<PathBuf> {
-    junction::get_target(p).ok()
+    // the library does not know a link whose folder is gone (game removed)
+    let broken = std::fs::symlink_metadata(p).is_ok() && std::fs::metadata(p).is_err();
+    junction::get_target(p).ok().or_else(|| broken.then(PathBuf::new))
 }
 
 #[cfg(not(windows))]
@@ -504,6 +506,11 @@ mod tests {
             assert!(g.join(f).is_file(), "{f}");
         }
         assert!(read_text(&g.join("config.ini")).contains("SongDir1=D:\\Songs"));
+
+        // the game used last was uninstalled
+        std::fs::remove_dir_all(base.join("other")).unwrap();
+        prepare(&exe, &home, &g).unwrap();
+        assert!(home.join("themes/Modern.ini").is_file() && home.join("covers").symlink_metadata().is_err());
         std::fs::remove_dir_all(&base).unwrap();
         assert!(!base.exists());
     }

@@ -233,6 +233,8 @@ def rebuild(d: Path, source: str, mode: str, fmt: str, stems_wanted: bool, allow
         if stems_wanted:
             headers.update(VOCALS=voc_name, INSTRUMENTAL=instr_name)
             fields.update(vocals_filename=voc_name, instrumental_filename=instr_name)
+        if url:
+            headers["AUDIOURL"] = fields["audio_url"] = url
         update_headers(chart, headers)
         update_song_json(d, fields)
         if not inside:

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
 import { APP_SHORT_NAME } from "./appName";
+import SoundPlayer from "./SoundPlayer";
 import {
   SOUND_LABEL, SOUND_MODES, canRebuildFrom,
   type SongAudioFile, type SongAudioList, type SoundMode,
@@ -15,12 +16,13 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 // "Sound" section of a finished song: rebuilds only the sound file, from the
 // original kept in the folder, another file or a link. Notes are not touched.
 export default function SoundPanel({
-  dir, ytCookiesBrowser, busy, onBusy,
+  dir, ytCookiesBrowser, busy, onBusy, onRebuilt,
 }: {
   dir: string;
   ytCookiesBrowser: string;
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  onRebuilt: () => Promise<void>;
 }) {
   const { t, lang } = useI18n();
   const [files, setFiles] = useState<SongAudioFile[] | null>(null);
@@ -33,6 +35,7 @@ export default function SoundPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [version, setVersion] = useState(0);
 
   // The first file that can be used: the [ORG] copy, or else the game file.
   const load = useCallback(async (first: boolean) => {
@@ -102,7 +105,9 @@ export default function SoundPanel({
       setSource("");
       setLink("");
       setOtherPath("");
+      setVersion((v) => v + 1);
       await load(false);
+      await onRebuilt();
     } catch (e) {
       setError(typeof e === "string" ? e : t("unknownError"));
     } finally {
@@ -116,12 +121,12 @@ export default function SoundPanel({
 
   return (
     <section className="sound-panel">
-      <h3 className="card-title">{t("soundTitle")}</h3>
       <fieldset disabled={busy || working}>
         <legend>{t("soundSource")}</legend>
         {files === null && <p className="field-hint">{t("soundLoading")}</p>}
         {files?.map((f) => (
-          <label key={f.path} className={`sound-file ${canRebuildFrom(f) ? "" : "off"}`}
+          <SoundPlayer key={f.path} file={f.file} path={f.path} version={version} disabled={busy || working}>
+          <label className={`sound-file ${canRebuildFrom(f) ? "" : "off"}`}
                  title={canRebuildFrom(f) ? f.path : t("soundNoVoice")}>
             <input type="radio" name="sound-source" checked={source === f.path}
                    disabled={!canRebuildFrom(f)} onChange={() => setSource(f.path)} />
@@ -133,8 +138,9 @@ export default function SoundPanel({
               </small>
             </span>
           </label>
+          </SoundPlayer>
         ))}
-        <label className="sound-file">
+        <label className="sound-file no-player">
           <input type="radio" name="sound-source" checked={source === OTHER}
                  onChange={() => (otherPath ? setSource(OTHER) : void pickOther())} />
           <span>
@@ -143,7 +149,7 @@ export default function SoundPanel({
             {otherPath && <small>{otherPath}</small>}
           </span>
         </label>
-        <label className="sound-file">
+        <label className="sound-file no-player">
           <input type="radio" name="sound-source" checked={source === LINK} onChange={() => setSource(LINK)} />
           <span>{t("youtubeLabel")}</span>
         </label>
@@ -155,6 +161,7 @@ export default function SoundPanel({
       </fieldset>
 
       <div className="sound-options">
+        <h3>{t("soundNew")}</h3>
         <div className="field-group">
           <label>{t("soundLabel")}</label>
           <select value={mode} disabled={busy || working} onChange={(e) => setMode(e.target.value as SoundMode)}>
@@ -168,7 +175,6 @@ export default function SoundPanel({
             <option value="ogg">OGG (Vorbis)</option>
           </select>
         </div>
-      </div>
       <label className="checkbox-line" title={t("withStemsHint")}>
         <input type="checkbox" checked={stems} disabled={busy || working} onChange={(e) => setStems(e.target.checked)} />
         {t("withStemsLabel")}
@@ -181,6 +187,7 @@ export default function SoundPanel({
       <p className="field-hint">{t(working ? "soundWorkingHint" : "soundRebuildHint")}</p>
       {message && <div className="result-box slim sound-message" role="status">{message}</div>}
       {error && <div className="error-box" role="alert"><strong>{t("errorPrefix")}</strong> {error}</div>}
+      </div>
     </section>
   );
 }

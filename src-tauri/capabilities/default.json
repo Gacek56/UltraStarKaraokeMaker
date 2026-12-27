@@ -24,7 +24,12 @@
         { "url": "https://www.instagram.com/prof.walterfr" },
         { "url": "https://github.com/sponsors/walterfr" },
         { "url": "https://ko-fi.com/walterfr" },
-        { "url": "https://buymeacoffee.com/walterfr" }
+        { "url": "https://buymeacoffee.com/walterfr" },
+        { "url": "https://www.youtube.com/*" },
+        { "url": "https://youtube.com/*" },
+        { "url": "https://m.youtube.com/*" },
+        { "url": "https://music.youtube.com/*" },
+        { "url": "https://youtu.be/*" }
       ]
     },
     {

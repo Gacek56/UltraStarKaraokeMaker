@@ -184,4 +184,10 @@ MESSAGES_PL: dict[str, str] = {
     "assets.no_video": "Nie znaleziono teledysku.",
     "assets.failed_images": "Nie udało się pobrać okładki lub tła: {err}",
     "assets.failed_video": "Nie udało się pobrać teledysku: {err}",
+    "media.bad_image": "Nie można użyć pliku {file}. Wybierz obraz JPG lub PNG, który normalnie się otwiera.",
+    "media.bad_video": "Nie można użyć pliku {file}. To nie jest wideo, które program potrafi odczytać.",
+    "media.broken_video": "Nie można odczytać wideo {file}. Plik może być uszkodzony.",
+    "media.convert_failed": "Nie udało się przekonwertować {file} tak, żeby nie przekroczyć rozmiaru oryginału. Nic nie zostało zmienione.",
+    "update.no_uv": "Nie znaleziono uv. Uruchom konfigurację środowiska AI.",
+    "update.check_failed": "Nie udało się sprawdzić wersji. Sprawdź połączenie z internetem.",
 }

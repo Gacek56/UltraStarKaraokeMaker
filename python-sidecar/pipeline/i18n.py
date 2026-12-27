@@ -1006,6 +1006,30 @@ MESSAGES: dict[str, dict[str, str]] = {
         "pt": "Não consegui baixar o clipe: {err}",
         "en": "Could not download the music video: {err}",
     },
+    "media.bad_image": {
+        "pt": "Não consegui usar {file}: escolha uma imagem JPG ou PNG que abra normalmente.",
+        "en": "{file} cannot be used: pick a JPG or PNG picture that opens normally.",
+    },
+    "media.bad_video": {
+        "pt": "Não consegui usar {file}: não é um vídeo que o programa conheça.",
+        "en": "{file} cannot be used: it is not a video the program knows.",
+    },
+    "media.broken_video": {
+        "pt": "Não consegui ler o vídeo {file}. O arquivo pode estar corrompido.",
+        "en": "The video {file} cannot be read. The file may be damaged.",
+    },
+    "media.convert_failed": {
+        "pt": "Não consegui converter {file} sem passar do tamanho do original. Nada foi alterado.",
+        "en": "{file} could not be converted without getting larger than the original. Nothing was changed.",
+    },
+    "update.no_uv": {
+        "pt": "uv não encontrado. Rode a configuração do ambiente de IA.",
+        "en": "uv not found. Run the AI environment setup.",
+    },
+    "update.check_failed": {
+        "pt": "Não consegui verificar as versões. Confira a conexão com a internet.",
+        "en": "The versions could not be checked. Check the internet connection.",
+    },
 }
 
 # Polish lives in its own file, so that updates of this one merge cleanly.

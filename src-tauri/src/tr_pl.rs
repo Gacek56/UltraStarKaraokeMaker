@@ -37,6 +37,7 @@ pub fn text(key: &str) -> &'static str {
         "fetch_assets" => "Błąd pobierania dodatków: {err}",
         "fetch_assets_failed" => "Pobieranie dodatków nie powiodło się (czy środowisko AI jest skonfigurowane?): {err}",
         "deps_missing" => "Środowisko AI jest niekompletne: brakuje bibliotek {mods} (konfiguracja się nie dokończyła). Uruchom ponownie 'Skonfiguruj środowisko AI'.",
+        "media" => "Nie udało się przetworzyć pliku piosenki: {err}",
         "unknown_error" => "nieznany błąd modułu AI",
         _ => "",
     }

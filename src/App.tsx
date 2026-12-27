@@ -14,7 +14,8 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
 import { isApprovedLrc } from "./review/lrcTiming";
-import { suggestLanguage } from "./langDetect";
+import { suggestLanguage, suspiciousTags } from "./langDetect";
+import { isHeader, sungText, textByLanguage, unknownTags } from "./lyricTags";
 import {
   findLyrics,
   LRC_HARD_MARGIN_S,
@@ -41,7 +42,7 @@ import {
   parseQueueItems,
   loadSavedQueue,
 } from "./app/storage";
-import { LANGUAGES, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./app/languages";
+import { LANGUAGES, languageLabel, languageName, NON_LATIN_LANGS, ROMANIZABLE_LANGS } from "./app/languages";
 import LogoMark from "./app/LogoMark";
 import AboutDialog from "./app/AboutDialog";
 import LibraryDialog from "./app/LibraryDialog";
@@ -52,6 +53,7 @@ import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
 import AppHeader from "./app/AppHeader";
 import SetupStatus from "./app/SetupStatus";
+import ToolUpdates, { type ToolChange, type UpdateState } from "./app/ToolUpdates";
 
 // USKMaker - tela principal.
 //
@@ -71,7 +73,6 @@ const PIX_PAYLOAD =
 const LYRIC_CHECKS: { pattern: RegExp; key: StrKey }[] = [
   { pattern: /\(\s*\d+\s*[xX]\s*\)|\(\s*[xX]\s*\d+\s*\)/, key: "lyricWarn2x" },
   { pattern: /\(\s*bis\s*\)/i, key: "lyricWarnBis" },
-  { pattern: /^\s*\[[^\]]+\]\s*$/m, key: "lyricWarnSection" },
   { pattern: /\[\d{1,2}:\d{2}/, key: "lyricWarnLrc" },
 ];
 
@@ -97,7 +98,11 @@ function App() {
   const [tagsMsg, setTagsMsg] = useState<string | null>(null);
   const [language, setLanguage] = useState(saved.language ?? "pl");
   // Idioma que a letra parece ter, quando é outro que o escolhido (null = sem aviso).
-  const suggestedLanguage = useMemo(() => suggestLanguage(language, lyricsText), [language, lyricsText]);
+  const suggestedLanguage = useMemo(() => {
+    // the untagged text and what is tagged as the chosen language
+    const parts = textByLanguage(lyricsText);
+    return suggestLanguage(language, (parts.get("") ?? "") + (parts.get(language) ?? ""));
+  }, [language, lyricsText]);
   const [bpm, setBpm] = useState("");
   // Tom fixo: transpõe o pacote N semitons. Por-música (não persiste): cada
   // faixa tem seu tom, guardar entre gerações transporia a próxima sem querer.
@@ -255,9 +260,16 @@ function App() {
   const startedAtRef = useRef(0);
 
   const lyricsInfo = useMemo(() => {
-    const lines = lyricsText.split("\n").filter((l) => l.trim()).length;
-    const words = lyricsText.split(/\s+/).filter(Boolean).length;
+    const sung = sungText(lyricsText); // without headers and language tags
+    const lines = sung.split("\n").filter((l) => l.trim()).length;
+    const words = sung.split(/\s+/).filter(Boolean).length;
     const warnings = LYRIC_CHECKS.filter((c) => c.pattern.test(lyricsText)).map((c) => t(c.key));
+    const unknown = unknownTags(lyricsText);
+    if (unknown.length) warnings.push(t("lyricWarnTag", { tags: unknown.map((c) => `[${c}]`).join(", ") }));
+    if (sung.split("\n").some((l) => /^\s*\[[^\]\d][^\]]*\]\s*$/.test(l) && !isHeader(l))) warnings.push(t("lyricWarnSection"));
+    for (const s of suspiciousTags(lyricsText)) {
+      warnings.push(t("langTagLooksLike", { tag: s.tag.toUpperCase(), lang: languageName(s.looksLike) }));
+    }
     const minutes = trackDuration && trackDuration > 0 ? trackDuration / 60 : 0;
     if (words > 0 && minutes > 0 && words / minutes < MIN_LYRICS_WPM) {
       warnings.push(t("lyricWarnFewWords", { wpm: Math.round(words / minutes) }));
@@ -367,6 +379,7 @@ function App() {
       setAnalysis({
         found: true, source: "txt", title: "Beat Acelerado", artist: "Metrô",
         hasCover: true, hasBg: false, hasVideo: false,
+        coverPath: null, bgPath: null, videoPath: null, sourceUrl: null,
         txtPath: "D:\\x\\Metrô - Beat Acelerado.txt", dir: "D:\\x",
       });
     }
@@ -439,7 +452,41 @@ function App() {
     };
   }, []);
 
-  async function handleSetup(mode: "setup" | "update" = "setup") {
+  // "Update AI tools": look first, install only what the user has seen.
+  const [toolUpdates, setToolUpdates] = useState<UpdateState | null>(null);
+  type Plan = { changes?: ToolChange[]; unsupported?: boolean };
+
+  async function checkTools() {
+    setSetupDone(false);
+    setSetupError(null);
+    setToolUpdates({ step: "checking" });
+    try {
+      const plan = await invoke<Plan>("check_ai_updates", { lang });
+      const changes = plan.changes ?? [];
+      setToolUpdates(plan.unsupported ? { step: "unsupported" } : changes.length ? { step: "found", changes } : { step: "current" });
+    } catch (err) {
+      setToolUpdates({ step: "error", text: typeof err === "string" ? err : t("unknownError") });
+    }
+  }
+
+  async function installTools() {
+    const planned = toolUpdates?.step === "found" ? toolUpdates.changes : null;
+    setToolUpdates(null);
+    if (!(await handleSetup("update"))) return; // the error is on the screen
+    const left = planned ? await invoke<Plan>("check_ai_updates", { lang }).catch(() => null) : null;
+    if (!planned || !left?.changes) {
+      setToolUpdates({ step: "done", updated: null, missed: [] });
+      return;
+    }
+    const pending = new Set(left.changes.map((c) => c.name));
+    setToolUpdates({
+      step: "done",
+      updated: planned.filter((c) => !pending.has(c.name)),
+      missed: planned.filter((c) => pending.has(c.name)),
+    });
+  }
+
+  async function handleSetup(mode: "setup" | "update" = "setup"): Promise<boolean> {
     setSetupMode(mode);
     setSettingUp(true);
     setSetupLog([]);
@@ -450,8 +497,10 @@ function App() {
       const e = await invoke<EnvCheck>("check_environment", { lang });
       setEnv(e);
       if (e.sidecarOk) setSetupDone(true);
+      return e.sidecarOk;
     } catch (err) {
       setSetupError(typeof err === "string" ? err : t("unknownError"));
+      return false;
     } finally {
       setSettingUp(false);
     }
@@ -1370,6 +1419,11 @@ function App() {
         fetchingAssets={fetchingAssets}
         ytCookiesBrowser={ytCookiesBrowser}
         onDownloadMissing={downloadMissingAssets}
+        onReload={async () => {
+          const a = await invoke<PackageAnalysis>("analyze_package", { dir: analysis.dir });
+          setAnalysis({ ...a, dir: analysis.dir });
+          setAssetMsg(null);
+        }}
         onEditNotes={() => { setReviewDir(analysis.dir); setAnalysis(null); }}
         onClose={() => { setAnalysis(null); setAssetMsg(null); }}
       />
@@ -1428,7 +1482,7 @@ function App() {
         isRunning={isRunning}
         settingUp={settingUp}
         onInstallOta={installOtaUpdate}
-        onUpdateEnv={() => handleSetup("update")}
+        onUpdateEnv={() => void checkTools()}
         onReviewExisting={pickPackageToReview}
         onAbout={() => setShowAbout(true)}
       />
@@ -1442,6 +1496,9 @@ function App() {
         setupDone={setupDone}
         onSetup={() => handleSetup("setup")}
       />
+      {toolUpdates && !settingUp && (
+        <ToolUpdates state={toolUpdates} onInstall={() => void installTools()} onClose={() => setToolUpdates(null)} />
+      )}
 
       <div className="workspace">
       <section className={`ws-left${isRunning ? " dim" : ""}`}>
@@ -1646,7 +1703,7 @@ function App() {
           <label>{t("languageLabel")}</label>
           <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isRunning}>
             {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>{l.name}</option>
+              <option key={l.code} value={l.code}>{languageLabel(l)}</option>
             ))}
           </select>
           {NON_LATIN_LANGS.has(language) && (

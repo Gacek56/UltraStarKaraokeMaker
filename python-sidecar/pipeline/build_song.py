@@ -31,6 +31,7 @@ from .align import SOURCE_CONFIRMED, SOURCE_CTC, SOURCE_CTC_LOW, WordTiming
 from .beatgrid import BeatGrid
 from .i18n import t
 from .pitch import PitchExtractor, PitchTrack
+from .lyric_tags import TaggedWord, word_language
 from .syllabify import split_word_syllables
 from .ultrastar_writer import Note, Song, detect_chorus_preview_medley
 
@@ -915,17 +916,20 @@ def attach_vowelless_words(word_timings: list[WordTiming], language: str | None)
     get a note of their own: they join the next word of the same line ("w do-mu"
     is two notes). The input list is not modified.
     """
-    if (language or "").lower() != "pl":
+    def polish(word: str) -> bool:
+        return (word_language(word, language) or "").lower() == "pl"
+
+    if not any(polish(wt.word) for wt in word_timings):
         return word_timings
     from .syllabify_pl import is_vowelless
 
     out: list[WordTiming] = []
     pending: list[WordTiming] = []
     for wt in word_timings:
-        if pending and wt.singer != pending[-1].singer:
+        if pending and (wt.singer != pending[-1].singer or not polish(wt.word)):
             out.extend(pending)
             pending = []
-        if is_vowelless(wt.word) and wt.word.strip().lower() in ("w", "z") and not wt.is_line_end:
+        if polish(wt.word) and is_vowelless(wt.word) and wt.word.strip().lower() in ("w", "z") and not wt.is_line_end:
             pending.append(wt)
             continue
         if pending and not any(c.isalnum() for c in wt.word):
@@ -938,6 +942,8 @@ def attach_vowelless_words(word_timings: list[WordTiming], language: str | None)
                     break
                 start = p.start
             text = " ".join([*(p.word.strip() for p in pending), wt.word])
+            if word_language(wt.word, None):
+                text = TaggedWord(text, wt.word.lang)
             wt = replace(wt, word=text, start=start)
             pending = []
         out.append(wt)
@@ -971,7 +977,8 @@ def build_notes(
     word_timings = attach_vowelless_words(word_timings, language)
 
     for idx, wt in enumerate(word_timings):
-        syllables = split_word_syllables(wt.word, language)
+        lang = word_language(wt.word, None)  # None = the language of the song
+        syllables = split_word_syllables(wt.word, lang or language)
         # sílabas 100% pontuação (ex.: um "'" isolado por espaço na letra)
         # não têm conteúdo cantável e não devem virar nota própria.
         syllables = [s for s in syllables if any(c.isalnum() for c in s)]
@@ -1048,6 +1055,7 @@ def build_notes(
                             # cantor da linha (dueto): todas as notas de uma
                             # palavra herdam o cantor dela.
                             singer=wt.singer,
+                            lang=lang,
                         )
                     )
 

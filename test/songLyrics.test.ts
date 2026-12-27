@@ -41,3 +41,13 @@ test("sound of a generation", () => {
   assert.equal(soundOfInput({ backtrack: false }), "original");
   assert.equal(soundOfInput({ backtrack: true, skipSeparation: true }), "original");
 });
+
+test("words of another language get their tags back", () => {
+  const s = song([["Zo"], ["stań "], ["my "], ["love "], ["Stay "], ["tu "]], [3, 4]);
+  s.language = "pl";
+  s.notes[2].lang = s.notes[3].lang = s.notes[4].lang = "en";
+  assert.equal(songLyrics(s), "Zostań [EN] my love\nStay\n[PL] tu");
+  s.duet = true;
+  s.notes.forEach((n, i) => { n.singer = i < 4 ? 1 : 2; });
+  assert.equal(songLyrics(s), "P1: Zostań [EN] my love\nP2: Stay\nP2: [PL] tu");
+});

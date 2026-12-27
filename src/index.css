@@ -1276,7 +1276,6 @@ body { overflow: hidden; }
   color: #7fc98f;
   white-space: nowrap;
 }
-.chip.gpu { background: #171d2e; color: #8fa8ff; border-color: #26315a; }
 .chip.muted { background: #201a17; color: #c99a7f; border-color: #402c23; }
 .chip.warn { background: #2a2014; color: #f0b573; border-color: #5c4520; }
 
@@ -1525,37 +1524,103 @@ body { overflow: hidden; }
 
 /* Painel de análise de pacote na revisão (sugestão de download de assets) */
 .asset-panel {
-  max-width: 640px;
+  max-width: 1500px;
+  min-height: 100vh;
+  box-sizing: border-box;
   margin: 0 auto;
-  padding: 2rem 1.5rem;
-}
-.asset-panel h2 { margin: 0 0 0.25rem; font-size: 1.2rem; }
-.asset-panel .subtitle { margin: 0 0 1.2rem; }
-.asset-list {
-  list-style: none;
-  margin: 0 0 1rem;
-  padding: 0;
+  padding: 1rem 1.4rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.8rem;
 }
-.asset-list li {
-  padding: 0.5rem 0.8rem;
-  border: 1px solid #26262f;
-  border-radius: 6px;
-  background: #17171f;
+.asset-head { display: flex; align-items: center; gap: 1rem; }
+.asset-head > div { flex: 1; min-width: 0; }
+.asset-head h2 { margin: 0 0 0.15rem; font-size: 1.2rem; overflow-wrap: anywhere; }
+.asset-head .subtitle { margin: 0; overflow-wrap: anywhere; }
+.asset-head .submit-button.compact { margin: 0; width: auto; flex: 0 1 auto; }
+.source-link a { color: #4f8ef7; }
+.source-link a:hover { color: #7fabf9; }
+
+/* previews: the height follows the window, so that everything fits */
+.media-tiles {
+  --media-h: clamp(120px, calc(100vh - 565px), 380px);
+  display: grid;
+  grid-template-columns: var(--media-h) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 1rem;
+}
+.media-tile { margin: 0; min-width: 0; }
+.media-tile figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  margin-bottom: 0.45rem;
   font-size: 0.9rem;
 }
-.asset-list li.have { color: #7fc98f; }
-.asset-list li.miss { color: #c99a7f; }
+.media-tile .have { color: #7fc98f; }
+.media-tile .miss { color: #d9a98c; }
+.media-box {
+  height: var(--media-h);
+  box-sizing: border-box;
+  border: 1px solid #33333f;
+  border-radius: 8px;
+  background: #0d0d12;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-box.empty { border-style: dashed; border-color: #4a4a58; background: #17171f; }
+.media-box video { width: 100%; height: 100%; object-fit: contain; }
+.media-missing {
+  transform: rotate(-25deg);
+  font-size: clamp(1.4rem, 3.4vh, 2.3rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #8c8c9e;
+}
+.media-zoom { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.media-zoom img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.media-note {
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 0.6rem 0.9rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #b8b8c4;
+}
+.media-note p { margin: 0 0 0.4rem; }
+.media-note .mini-button { margin: 0.15rem; }
+.media-note progress { width: min(260px, 100%); display: block; margin: 0 auto 0.5rem; accent-color: #4f8ef7; }
+.media-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(8, 8, 12, 0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 1rem;
+  cursor: zoom-out;
+}
+.media-lightbox > div { width: min(1120px, 100%); display: flex; align-items: center; justify-content: space-between; }
+.media-lightbox img { flex: 0 1 auto; min-height: 0; max-width: 100%; width: min(1120px, 100%); height: calc(100vh - 9rem); object-fit: contain; }
+.media-lightbox p { margin: 0; color: #c8c8d4; font-size: 0.85rem; }
+.asset-notice { margin: 0; font-size: 0.85rem; color: #9fc8ff; overflow-wrap: anywhere; }
+.asset-notice.err { color: #ff9fa8; }
+
 .asset-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
-  margin-top: 1rem;
+  margin-top: auto;
   align-items: center;
 }
-.asset-actions .submit-button.compact { margin-top: 0; }
+.asset-actions .submit-button.compact { margin-top: 0; flex: 1; }
 
 /* ----------------------------------------------------------------------
    Lyric timing table (review screen -> "Lyric timing")
@@ -1784,14 +1849,64 @@ body { overflow: hidden; }
 /* mod. PL: sound of the song */
 .package-grid .field-group.wide { grid-column: 1 / -1; }
 .path-line { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-.sound-panel { margin: 1.4rem 0; padding: 1rem; border: 1px solid #26262f; border-radius: 8px; background: #17171f; }
-.sound-panel fieldset { border: 0; margin: 0 0 0.8rem; padding: 0; min-width: 0; }
-.sound-panel legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #a5a5b5; }
-.sound-file { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.35rem 0; font-size: 0.9rem; cursor: pointer; }
+.sound-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.6rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #26262f;
+  border-radius: 8px;
+  background: #17171f;
+}
+.sound-panel fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.sound-panel legend, .sound-options h3 { padding: 0; margin: 0 0 0.4rem; font-size: 0.85rem; font-weight: 600; color: #a5a5b5; }
+.sound-row { display: flex; align-items: center; gap: 0.7rem; }
+.sound-row .sound-file { flex: 1; min-width: 0; }
+.play-button {
+  flex: none;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #33333f;
+  border-radius: 6px;
+  background: #23232e;
+  color: #e8e8ec;
+  cursor: pointer;
+}
+.play-button:hover:not(:disabled), .play-button.on { border-color: #4f8ef7; }
+.play-button:disabled { opacity: 0.5; cursor: default; }
+.sound-seek { flex: none; display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; color: #a9c6fb; font-variant-numeric: tabular-nums; }
+.sound-seek input { width: 110px; accent-color: #4f8ef7; }
+.sound-fail { color: #ff9fa8; }
+.sound-file { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.25rem 0; font-size: 0.88rem; cursor: pointer; }
+.sound-file.no-player { padding-left: calc(34px + 0.7rem); }
+.sound-panel fieldset > input[type="text"] { margin-left: calc(34px + 0.7rem); width: calc(100% - 34px - 0.7rem); box-sizing: border-box; }
 .sound-file input { margin-top: 0.2rem; flex-shrink: 0; width: auto; }
 .sound-file span { overflow-wrap: anywhere; min-width: 0; }
-.sound-file small { display: block; color: #8c8c9e; font-size: 0.78rem; }
-.sound-file.off { opacity: 0.55; cursor: default; }
-.sound-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 1rem; }
+.sound-file small { display: block; color: #a0a0b0; font-size: 0.78rem; }
+.sound-file.off { cursor: default; }
+.sound-file.off > span { color: #a0a0b0; }
+.sound-options { min-width: 0; border-left: 1px solid #26262f; padding-left: 1.6rem; }
+.sound-options .field-group { margin-bottom: 0.6rem; }
+.sound-options .submit-button.compact { margin-top: 0.6rem; width: 100%; }
 .sound-message { white-space: pre-line; overflow-wrap: anywhere; margin-top: 0.7rem; }
+
+.tool-updates { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.tool-updates > div:first-child { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.tool-updates ul { margin: 0.4rem 0 0; padding-left: 1.1rem; max-height: 9rem; overflow-y: auto; columns: 260px; }
+.tool-updates-actions { display: flex; gap: 0.6rem; }
+.tool-updates .submit-button.compact { margin: 0; width: auto; }
+.app-shell > .tool-updates { margin: 0; flex: none; }
 .queue-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* mod. PL: small windows - shorter texts instead of cut ones */
+@media (max-width: 1100px) {
+  .package-grid select { font-size: 0.8rem; padding-left: 0.4rem; padding-right: 0.2rem; }
+}
+@media (max-height: 800px) {
+  .lyrics-group textarea::placeholder { font-size: 0.78em; line-height: 1.3; }
+  .media-note .media-hint { display: none; }
+}

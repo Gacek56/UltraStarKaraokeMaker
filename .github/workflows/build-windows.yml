@@ -150,7 +150,8 @@ jobs:
           Start-Sleep 2
           Start-Process $exe -ArgumentList "/S" -Wait
           $dir = "$env:ProgramFiles\USKMaker"
-          foreach ($f in "USKMaker.exe", "installer-language.txt", "_up_\scripts\setup-sidecar.ps1", "_up_\python-sidecar\song_audio.py",
+          foreach ($f in "USKMaker.exe", "installer-language.txt", "_up_\scripts\setup-sidecar.ps1", "_up_\python-sidecar\song_audio.py", "_up_\python-sidecar\song_media.py",
+                         "_up_\python-sidecar\check_updates.py", "_up_\python-sidecar\pipeline\lyric_tags.py",
                          "_up_\python-sidecar\fetch_youtube_subs.py", "_up_\python-sidecar\pipeline\i18n_pl.py", "_up_\python-sidecar\pipeline\syllabify_pl.py",
                          "_up_\python-sidecar\pipeline\data\tunestudio\syllables-english.json") {
             if (-not (Test-Path "$dir\$f")) { throw "Not installed: $f" }
@@ -193,4 +194,7 @@ jobs:
             tests/test_youtube_subs.py \
             tests/test_full_generation.py \
             tests/test_song_audio.py \
+            tests/test_song_media.py \
+            tests/test_lyric_tags.py \
+            tests/test_check_updates.py \
             -v

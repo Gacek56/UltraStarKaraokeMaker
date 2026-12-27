@@ -59,6 +59,12 @@ pub struct PackageAnalysis {
     has_cover: bool,
     has_bg: bool,
     has_video: bool,
+    /// mod. PL: the files themselves, for the previews, and the link the
+    /// recording came from (#AUDIOURL, or #VIDEOURL without it).
+    cover_path: Option<String>,
+    bg_path: Option<String>,
+    video_path: Option<String>,
+    source_url: Option<String>,
     /// Caminho do .txt quando source == "txt" (para inserir os headers
     /// #COVER/#VIDEO/#BACKGROUND ao baixar o asset).
     txt_path: Option<String>,
@@ -104,7 +110,17 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
         has_cover: false,
         has_bg: false,
         has_video: false,
+        cover_path: None,
+        bg_path: None,
+        video_path: None,
+        source_url: None,
         txt_path: None,
+    };
+    let path_of = |name: &Option<String>| {
+        asset_present(&d, name).then(|| d.join(name.as_ref().unwrap()).to_string_lossy().to_string())
+    };
+    let link = |urls: [Option<String>; 2]| {
+        urls.into_iter().flatten().find(|u| u.starts_with("https://") || u.starts_with("http://"))
     };
 
     // 1) Nosso pacote: song_data.json é a fonte da verdade.
@@ -119,6 +135,10 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
                 has_cover: asset_present(&d, &song.cover_filename),
                 has_bg: asset_present(&d, &song.background_filename),
                 has_video: asset_present(&d, &song.video_filename),
+                cover_path: path_of(&song.cover_filename),
+                bg_path: path_of(&song.background_filename),
+                video_path: path_of(&song.video_filename),
+                source_url: link([song.audio_url.clone(), song.video_url.clone()]),
                 txt_path: None,
             };
         }
@@ -136,6 +156,10 @@ pub fn analyze_package(dir: String) -> PackageAnalysis {
             has_cover: asset_present(&d, &get("COVER")),
             has_bg: asset_present(&d, &get("BACKGROUND")),
             has_video: asset_present(&d, &get("VIDEO")),
+            cover_path: path_of(&get("COVER")),
+            bg_path: path_of(&get("BACKGROUND")),
+            video_path: path_of(&get("VIDEO")),
+            source_url: link([get("AUDIOURL"), get("VIDEOURL")]),
             txt_path: Some(p.to_string_lossy().to_string()),
         };
     }
@@ -387,7 +411,7 @@ pub fn load_song(out_dir: String, lang: String) -> Result<ReviewData, String> {
     // de conferência de tempos. Ausência não é erro.
     let synced_lyrics = std::fs::read_to_string(dir.join("_synced_lyrics.lrc")).ok();
 
-    let source_url = read_source_url(&dir).or_else(|| song.audio_url.clone());
+    let source_url = song.audio_url.clone().or_else(|| read_source_url(&dir));
 
     Ok(ReviewData {
         song,

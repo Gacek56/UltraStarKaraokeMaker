@@ -168,3 +168,43 @@ def test_generating_from_the_kept_original(stages):
     assert json.loads((out / "_job_status.json").read_text(encoding="utf-8")) == {"status": "ok"}
     assert len(list(out.glob("*[[]ORG]*"))) == 1
     assert json.loads((out / "song_data.json").read_text(encoding="utf-8"))["audio_url"] == link
+
+
+def test_language_tags_change_only_the_syllables(stages, monkeypatch):
+    """The same song with and without tags: same words, lines and times."""
+    def align_from_file(stems, work_path, lyrics_path, language, *a, **k):
+        words, ends, singers = align._load_lyrics_words_with_line_ends(Path(lyrics_path), language)
+        out = [WordTiming(word=w, start=2.0 + i, end=2.6 + i, score=0.9, is_line_end=e, source="ctc", singer=s)
+               for i, (w, e, s) in enumerate(zip(words, ends, singers))]
+        return out, stems
+    monkeypatch.setattr(pipeline_main, "_align_with_ctc", align_from_file)
+
+    def song(name, text):
+        lyrics = stages / f"{name}.txt"
+        lyrics.write_text(text, encoding="utf-8")
+        out = stages / name
+        server._run_one(dict(url="https://www.youtube.com/watch?v=x", lyrics_path=str(lyrics), title="T", artist="A",
+                             language="pl", out_dir=str(out)))
+        assert json.loads((out / "_job_status.json").read_text(encoding="utf-8")) == {"status": "ok"}
+        return json.loads((out / "song_data.json").read_text(encoding="utf-8"))
+
+    def words(data):
+        out, start = [], None
+        text = ""
+        for n in data["notes"]:
+            start = n["start_beat"] if start is None else start
+            text += n["text"].replace("~", "")
+            if n["text"].endswith(" "):
+                out.append((start, text))
+                start, text = None, ""
+        return out + ([(start, text)] if text else [])
+
+    plain = song("plain", "Idziemy w góry\nbeautiful evening\nnigdy z tobą, wonderful")
+    tagged = song("tagged", "[Zwrotka 1]\nIdziemy w góry\n[EN]\nbeautiful evening\n[PL]\nnigdy z tobą, [EN] wonderful")
+    assert words(tagged) == words(plain)
+    assert tagged["language"] == plain["language"] == "pl"
+    langs = [n["lang"] for n in tagged["notes"]]
+    assert set(langs) == {None, "en"} and langs[0] is None and langs[-1] == "en"
+    assert {n["lang"] for n in plain["notes"]} == {None}
+    english = [n["text"].strip() for n in tagged["notes"] if n["lang"] == "en" and "~" not in n["text"]]
+    assert english == ["beau", "ti", "ful", "eve", "ning", "won", "der", "ful"], english

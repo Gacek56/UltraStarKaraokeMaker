@@ -70,6 +70,7 @@ mod environment;
 mod tools;
 mod approved_lyrics;
 mod backups;
+mod media;
 mod tr_pl;
 mod package;
 
@@ -143,6 +144,7 @@ fn tr(lang: &str, key: &str) -> &'static str {
         "song_audio" => if en { "The sound of the song could not be processed: {err}" } else { "Não consegui processar o som da música: {err}" },
         "save_backup_failed" => if en { "The backup copy of '{path}' could not be made: {err}\nNothing was changed on disk." } else { "Não consegui fazer a cópia de segurança de '{path}': {err}\nNada foi alterado no disco." },
         "restore_failed" => if en { "The backup could not be restored ('{path}'): {err}" } else { "Não consegui restaurar a cópia ('{path}'): {err}" },
+        "media" => if en { "The file of the song could not be processed: {err}" } else { "Não consegui processar o arquivo da música: {err}" },
         "unknown_error" => if en { "unknown sidecar error" } else { "erro desconhecido no sidecar" },
         _ => "",
     }
@@ -1199,6 +1201,7 @@ mod tests {
                 score,
                 singer: 0,
                 break_beat: None,
+                lang: None,
             }
         };
         let mut song: super::Song = serde_json::from_str(
@@ -1261,6 +1264,7 @@ fn main() {
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(PipelineState::default())
+        .manage(media::ConversionState::default())
         .manage(midi::MidiState::default())
         .invoke_handler(tauri::generate_handler![
             midi::midi_start,
@@ -1276,6 +1280,11 @@ fn main() {
             tools::fetch_package_assets,
             tools::list_song_audio,
             tools::rebuild_song_audio,
+            media::set_song_media,
+            media::convert_song_video,
+            media::cancel_video_conversion,
+            media::open_song_file,
+            media::check_ai_updates,
             package::load_song,
             package::save_song,
             backups::list_song_backups,

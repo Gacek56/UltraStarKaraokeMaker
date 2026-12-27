@@ -43,7 +43,7 @@ export default function AppHeader({
           <div className="env-chips" title={t("subtitle")}>
             <span className="chip ok">✓ {t("envAI")}</span>
             <span className="chip ok">✓ ffmpeg{env.vorbisOk ? " · vorbis" : ""}</span>
-            <span className={!env.gpuName ? "chip muted" : cudaOk === false ? "chip warn" : "chip gpu"}>
+            <span className={!env.gpuName ? "chip muted" : cudaOk === false ? "chip warn" : "chip ok"}>
               {!env.gpuName
                 ? t("envNoGpu")
                 : cudaOk === false

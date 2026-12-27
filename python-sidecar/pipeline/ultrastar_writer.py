@@ -64,6 +64,9 @@ class Note:
     singer: int = 0  # 0 = solo; 1 = P1; 2 = P2; 3 = ambos. Só relevante em
     # modo dueto: decide em qual bloco (P1/P2) a nota é escrita. "Ambos" (3)
     # vai nos DOIS blocos - os dois jogadores cantam a mesma nota.
+    lang: str | None = None  # mod. PL: language of a word tagged "[EN]" in the
+    # lyrics; None = the song's. Never in the .txt; it brings the tags back
+    # when the song is generated again.
 
 
 @dataclass

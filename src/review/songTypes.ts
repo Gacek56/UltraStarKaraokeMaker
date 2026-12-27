@@ -17,6 +17,8 @@ export interface USNote {
   singer?: number;
   // Beat da quebra de frase depois desta nota, vindo de um .txt importado.
   break_beat?: number;
+  // Language of a word tagged "[EN]" in the lyrics; absent = the song's.
+  lang?: string | null;
 }
 
 export interface USSong {

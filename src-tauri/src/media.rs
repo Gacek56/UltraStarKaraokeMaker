@@ -1,0 +1,190 @@
+//! Cover, background and video of a finished song, and the version check of
+//! the AI tools (mod. PL). The work is done by song_media.py and
+//! check_updates.py; here are only the calls.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use tauri::{Emitter, Window};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+
+#[cfg(windows)]
+use crate::platform::CREATE_NO_WINDOW;
+use crate::{platform, resolve_ffmpeg, resolve_sidecar, tr, tr_err, CANCELLED_MSG};
+
+/// Same name in song_media.py.
+const VIDEO_WORK_DIR: &str = "_video_work";
+
+/// The conversion that is running, so it can be cancelled.
+#[derive(Default)]
+pub struct ConversionState {
+    pid: Mutex<Option<u32>>,
+    cancelled: AtomicBool,
+}
+
+fn script(app: &tauri::AppHandle, lang: &str, name: &str) -> Result<Command, String> {
+    let (code_dir, python_exe) = resolve_sidecar(app, lang)?;
+    let mut cmd = Command::new(&python_exe);
+    cmd.arg(code_dir.join(name)).current_dir(&code_dir);
+    cmd.env("USKMAKER_LANG", lang).env("PYTHONUTF8", "1");
+    if let Some(ff) = resolve_ffmpeg() {
+        cmd.env("USKMAKER_FFMPEG", &ff);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    Ok(cmd)
+}
+
+/// The JSON a script printed; its {"error"} becomes the error.
+fn result_of(value: Option<serde_json::Value>, stderr: &str, lang: &str) -> Result<serde_json::Value, String> {
+    match value {
+        Some(v) => match v.get("error").and_then(|e| e.as_str()) {
+            Some(err) => Err(err.to_string()),
+            None => Ok(v),
+        },
+        None => {
+            let last = stderr.trim().lines().last().unwrap_or("");
+            Err(tr(lang, "media").replace("{err}", last))
+        }
+    }
+}
+
+async fn run(mut cmd: Command, lang: &str) -> Result<serde_json::Value, String> {
+    let out = cmd.output().await.map_err(|e| tr_err(lang, "media", &e))?;
+    let value = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .rev()
+        .find_map(|l| serde_json::from_str(l.trim()).ok());
+    result_of(value, &String::from_utf8_lossy(&out.stderr), lang)
+}
+
+/// Puts a picture or a video of the user in the song. `kind`: "cover",
+/// "background" or "video".
+#[tauri::command]
+pub async fn set_song_media(
+    app: tauri::AppHandle,
+    dir: String,
+    kind: String,
+    source: String,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_media.py")?;
+    // "--source=..." keeps a value that starts with "-" from becoming an option
+    cmd.args(["set", "--dir", &dir, "--kind", &kind, &format!("--source={source}")]);
+    run(cmd, &lang).await
+}
+
+/// Converts the video of the song to MP4 (H.264); progress in the
+/// "convert-progress" event.
+#[tauri::command]
+pub async fn convert_song_video(
+    app: tauri::AppHandle,
+    window: Window,
+    state: tauri::State<'_, ConversionState>,
+    dir: String,
+    allow_loss: bool,
+    lang: String,
+) -> Result<serde_json::Value, String> {
+    let mut cmd = script(&app, &lang, "song_media.py")?;
+    cmd.args(["convert", "--dir", &dir]);
+    if allow_loss {
+        cmd.arg("--allow-loss");
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+    platform::detach_process_group(&mut cmd);
+    state.cancelled.store(false, Ordering::SeqCst);
+    let mut child = cmd.spawn().map_err(|e| tr_err(&lang, "media", &e))?;
+    *state.pid.lock().unwrap() = child.id();
+    let mut value = None;
+    if let Some(stdout) = child.stdout.take() {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Ok(json) = serde_json::from_str::<serde_json::Value>(line.trim()) else { continue };
+            match json.get("progress") {
+                Some(p) => {
+                    let _ = window.emit("convert-progress", p.clone());
+                }
+                None => value = Some(json),
+            }
+        }
+    }
+    let _ = child.wait().await;
+    *state.pid.lock().unwrap() = None;
+    if state.cancelled.swap(false, Ordering::SeqCst) && value.is_none() {
+        // killed in the middle: the script could not clean up after itself
+        let _ = std::fs::remove_dir_all(Path::new(&dir).join(VIDEO_WORK_DIR));
+        return Err(CANCELLED_MSG.to_string());
+    }
+    result_of(value, "", &lang)
+}
+
+#[tauri::command]
+pub async fn cancel_video_conversion(state: tauri::State<'_, ConversionState>, lang: String) -> Result<(), String> {
+    let pid = *state.pid.lock().unwrap();
+    let Some(pid) = pid else { return Ok(()) };
+    state.cancelled.store(true, Ordering::SeqCst);
+    Command::from(platform::kill_tree_command(pid))
+        .output()
+        .await
+        .map_err(|e| tr_err(&lang, "cancel_fail", &e))?;
+    Ok(())
+}
+
+/// A media file directly in the song folder; nothing else may be opened.
+fn media_in(dir: &str, file: &str) -> Option<PathBuf> {
+    const EXTS: &[&str] = &[
+        "mp4", "m4v", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "wmv", "flv", "divx", "mp3", "ogg", "m4a", "opus",
+        "wav", "flac", "aac", "wma",
+    ];
+    let name = Path::new(file).file_name()?;
+    let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    let path = Path::new(dir).join(name);
+    (EXTS.contains(&ext.as_str()) && path.is_file()).then_some(path)
+}
+
+/// Opens a file of the song in the player the system uses for it.
+#[tauri::command]
+pub fn open_song_file(dir: String, file: String, lang: String) -> Result<(), String> {
+    let path = media_in(&dir, &file)
+        .ok_or_else(|| tr(&lang, "read_file").replace("{path}", &file).replace("{err}", "?"))?;
+    tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| {
+        tr(&lang, "read_file").replace("{path}", &path.display().to_string()).replace("{err}", &e.to_string())
+    })
+}
+
+/// What "Update AI tools" would change, without installing anything.
+#[tauri::command]
+pub async fn check_ai_updates(app: tauri::AppHandle, lang: String) -> Result<serde_json::Value, String> {
+    run(script(&app, &lang, "check_updates.py")?, &lang).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_media_of_the_song_folder_opens() {
+        let dir = std::env::temp_dir().join(format!("uskmaker_media_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("song")).unwrap();
+        for f in ["song/a b.AVI", "song/x.exe", "out.avi"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let song = dir.join("song").to_string_lossy().to_string();
+        assert_eq!(media_in(&song, "a b.AVI"), Some(dir.join("song").join("a b.AVI")));
+        assert_eq!(media_in(&song, "x.exe"), None);
+        assert_eq!(media_in(&song, "missing.avi"), None);
+        assert_eq!(media_in(&song, "../out.avi"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn script_errors_reach_the_screen() {
+        assert_eq!(result_of(Some(serde_json::json!({"error": "zajęty"})), "", "pl"), Err("zajęty".into()));
+        assert!(result_of(None, "a\nlast line\n", "pl").unwrap_err().contains("last line"));
+        assert!(result_of(Some(serde_json::json!({"file": "a"})), "", "pl").is_ok());
+    }
+}

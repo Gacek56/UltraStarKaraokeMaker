@@ -35,6 +35,11 @@ export interface PackageAnalysis {
   hasCover: boolean;
   hasBg: boolean;
   hasVideo: boolean;
+  // mod. PL: files for the previews and the link the recording came from
+  coverPath: string | null;
+  bgPath: string | null;
+  videoPath: string | null;
+  sourceUrl: string | null;
   txtPath: string | null;
 }
 

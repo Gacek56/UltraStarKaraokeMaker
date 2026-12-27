@@ -79,6 +79,15 @@ Changes made in this fork, by the version that introduced them.
 - **Language choice in the installer** - the first window suggests the system language, or English when it is neither Polish nor Portuguese. The program starts in the chosen language.
 - **Working links** - the links in the "About" window open in the browser; the window also links to this fork.
 
+### Since 0.2.1
+
+- **Language tags in the lyrics** - `[EN]`, `[PL]` and so on mark a part sung in another language; its words are split into syllables by the rules of that language. The tags are not sung and come back when the song is generated again.
+- **Section headers skipped** - lines such as `[Chorus]` or `[Zwrotka 2]` no longer have to be removed by hand.
+- **New window for a finished song** - previews of the cover, background and video, enlarging, playback of every sound file and the link to the source, on one screen.
+- **Your own cover, background or video** - picked from the disk and copied to the song; the replaced file is kept.
+- **Video conversion to MP4 (H.264)** - for videos the program cannot play; never larger than the original, which is kept as `[ORG]`.
+- **Honest update of the AI tools** - shows what would change before installing, or says that everything is up to date.
+
 ## License
 
 MIT, Copyright (c) 2026 Walter (@prof.walterfr). See the LICENSE file.

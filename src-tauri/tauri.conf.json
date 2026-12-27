@@ -41,6 +41,8 @@
       "../python-sidecar/fetch_youtube_subs.py",
       "../python-sidecar/fetch_assets.py",
       "../python-sidecar/song_audio.py",
+      "../python-sidecar/song_media.py",
+      "../python-sidecar/check_updates.py",
       "../python-sidecar/verify_setup.py",
       "../python-sidecar/requirements.txt",
       "../python-sidecar/pipeline/*.py",
@@ -51,7 +53,7 @@
   },
   "productName": "USKMaker",
   "mainBinaryName": "USKMaker",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "br.com.walterfr.uskmaker",
   "plugins": {
     "updater": {

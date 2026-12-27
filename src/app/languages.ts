@@ -46,6 +46,9 @@ export const LANGUAGES: { code: string; name: string }[] = [
   { code: "zh", name: "中文" },
 ];
 
+/** "Polski [PL]": the code is the tag that marks another language in the lyrics. */
+export const languageLabel = (l: { code: string; name: string }): string => `${l.name} [${l.code.toUpperCase()}]`;
+
 export function languageName(code: string): string {
   return LANGUAGES.find((l) => l.code === code)?.name ?? code;
 }

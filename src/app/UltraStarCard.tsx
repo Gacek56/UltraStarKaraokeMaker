@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import Section from "./Section";
+import Tip from "./Tip";
 import { GAME_EVENT, findGames, pickGame, savedGame, saveGame } from "./ultrastar";
 
 /** "UltraStar Deluxe" in the main window: the game that "Test" starts (mod. PL). */
@@ -39,7 +40,7 @@ export default function UltraStarCard() {
     <Section id="ultrastar" title="UltraStar Deluxe" className="ultrastar-card" summary={exe || t("usProgramNone")}>
       <label>
         {t("usProgram")}
-        <span className="tip-mark" title={t("usProgramHint")} aria-label={t("usProgramHint")}>?</span>
+        <Tip text={t("usProgramHint")} />
       </label>
       <div className="file-picker">
         <input type="text" value={exe} title={exe} readOnly placeholder={t("usProgramNone")} />

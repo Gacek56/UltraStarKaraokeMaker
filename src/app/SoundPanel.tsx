@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
+import Tip from "./Tip";
 import { APP_SHORT_NAME } from "./appName";
 import SoundPlayer from "./SoundPlayer";
 import {
@@ -180,7 +181,7 @@ export default function SoundPanel({
       <label className="checkbox-line" title={t("withStemsHint")}>
         <input type="checkbox" checked={stems} disabled={busy || working} onChange={(e) => setStems(e.target.checked)} />
         {t("withStemsLabel")}
-        <span className="tip-mark" aria-hidden="true">?</span>
+        <Tip text={t("withStemsHint")} />
       </label>
 
       <button className="submit-button compact" onClick={() => void rebuild()} disabled={!ready || busy || working}>

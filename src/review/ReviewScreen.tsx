@@ -56,6 +56,7 @@ import {
   approvedSettledForRows,
   approvedTimesForRows,
   buildTimingRows,
+  formatTime,
   formatTimeExact,
   parseApprovedMeta,
   parseTimeInput,
@@ -67,6 +68,7 @@ import {
   type SaveResult,
   beatDuration,
   beatToSec,
+  firstSungBeat,
   type Verse,
   deriveVerses,
 } from "./songTypes";
@@ -157,6 +159,8 @@ interface Props {
     language: string | null;
     hasVideo: boolean;
   }) => void;
+  /** Abre já posicionada neste tempo (linha suspeita clicada no resultado). */
+  initialTimeS?: number;
 }
 
 const BARS = ["file", "play", "mic", "voices", "edit", "time", "key", "check"] as const;
@@ -166,7 +170,7 @@ const BAR_LABEL = {
 /** Without these nobody could save the work or leave the editor. */
 const FIXED_TOOLS = ["close", "save"];
 
-export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
+export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTimeS }: Props) {
   const { t, lang } = useI18n();
   const [song, setSong] = useState<USSong | null>(null);
   const [audioPath, setAudioPath] = useState<string | null>(null);
@@ -389,6 +393,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
     };
   }, [song?.artist, song?.title, lang]);
 
+  // Tempo pedido na abertura, aplicado ao player uma única vez (depois trocar
+  // mistura/voz mantém o ponto onde o usuário está).
+  const pendingSeekRef = useRef(initialTimeS);
+
   // ---------------------------------------------------------------- carga
   useEffect(() => {
     let cancelled = false;
@@ -406,6 +414,17 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         // enquadra o início da música (primeira nota - 1s)
         if (data.song.notes.length > 0) {
           viewRef.current.start = Math.max(0, beatToSec(data.song, data.song.notes[0].start_beat) - 1);
+        }
+        if (initialTimeS !== undefined) {
+          // folga de 50 ms: o tempo vem do Rust e pode divergir no float
+          // a que começa primeiro a partir do tempo: em dueto as notas não vêm em ordem
+          let idx = -1;
+          data.song.notes.forEach((n, i) => {
+            const t0 = beatToSec(data.song, n.start_beat);
+            if (t0 >= initialTimeS - 0.05 && (idx < 0 || n.start_beat < data.song.notes[idx].start_beat)) idx = i;
+          });
+          if (idx >= 0) setSelected(idx);
+          viewRef.current.start = Math.max(0, initialTimeS - 1);
         }
       } catch (err) {
         if (!cancelled) setError(typeof err === "string" ? err : t("revLoadError"));
@@ -473,6 +492,10 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         decodedRef.current = decoded;
         clickGridRef.current = null; // fase do clique é recalculada sobre o novo áudio
         peaksRef.current = { peaks: computePeaks(decoded, 8000), duration: decoded.duration };
+        if (pendingSeekRef.current !== undefined) {
+          player.currentTime = pendingSeekRef.current;
+          pendingSeekRef.current = undefined;
+        }
         draw();
         return;
       }
@@ -481,7 +504,8 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
       peaksRef.current = null;
       decodedRef.current = null;
       clickGridRef.current = null;
-      const keepTime = audioRef.current?.currentTime ?? 0;
+      const keepTime = pendingSeekRef.current ?? audioRef.current?.currentTime ?? 0;
+      pendingSeekRef.current = undefined;
       audioRef.current?.pause();
       const el = new Audio();
       el.onplay = () => setPlaying(true);
@@ -3425,6 +3449,22 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm }: Props) {
         ))}
         </>),
     },
+    ...(song.notes.length > 0 ? [{
+      id: "gapHere", bar: "time" as const, label: t("revGapToPlayhead"),
+      node: (
+      
+        <button
+          className="gap-step"
+          title={t("revGapToPlayheadTitle", { time: formatTime(beatToSec(song, firstSungBeat(song))) })}
+          onClick={() => {
+            const at = audioRef.current?.currentTime ?? 0;
+            mutate((d) => void (d.gap_ms = Math.round((at - firstSungBeat(d) * beatDuration(d)) * 1000)));
+          }}
+        >
+          {t("revGapToPlayhead")}
+        </button>
+      ),
+    }] : []),
     {
       id: "anchor", bar: "time", label: t("revAnchor"),
       node: (<button onClick={anchorSelectedLine} disabled={selected === null} title={t("revAnchorTitle")}>

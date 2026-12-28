@@ -57,6 +57,7 @@ import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
 import AppHeader from "./app/AppHeader";
 import EncodingDialog from "./app/EncodingDialog";
+import Tip from "./app/Tip";
 import UltraStarCard from "./app/UltraStarCard";
 import { testSong } from "./app/ultrastar";
 import SetupStatus from "./app/SetupStatus";
@@ -194,6 +195,7 @@ function App() {
   const [cudaOk, setCudaOk] = useState<boolean | null>(null);
   const verifyAlignment = verifyAlignmentPref ?? cudaOk === true;
   const [reviewDir, setReviewDir] = useState<string | null>(null);
+  const [reviewAtS, setReviewAtS] = useState<number | undefined>(undefined);
   const [analysis, setAnalysis] = useState<(PackageAnalysis & { dir: string }) | null>(null);
   const [librarySongs, setLibrarySongs] = useState<LibrarySongItem[] | null>(null);
   const [libraryFilter, setLibraryFilter] = useState("");
@@ -317,6 +319,13 @@ function App() {
     };
   }, [trackDuration, syncedLyrics, t]);
 
+  // Fim da geração: traz o resumo (e os botões logo abaixo) para a tela.
+  useEffect(() => {
+    if (result) {
+      document.querySelector(".ws-right > .result-box")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [result]);
+
   // ------------------------------------------------------------- splash
   useEffect(() => {
     const fadeTimer = setTimeout(() => setSplashState("fade"), 1300);
@@ -371,9 +380,9 @@ function App() {
     } else if (s === "result") {
       setLogs(Array.from({ length: 12 }, (_, i) => `[demo] linha de log ${i + 1}`));
       setResult({
-        txtPath: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo\\Pitty - Admirável Chip Novo.txt",
-        audioPath: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo\\Pitty - Admirável Chip Novo.ogg",
-        outDir: "D:\\Karaoke\\Songs\\Pitty - Admirável Chip Novo",
+        txtPath: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música\\Banda Exemplo - Minha Música.txt",
+        audioPath: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música\\Banda Exemplo - Minha Música.ogg",
+        outDir: "D:\\Karaoke\\Songs\\Banda Exemplo - Minha Música",
         coverPath: null,
         year: 2003,
         genre: "Rock",
@@ -755,18 +764,38 @@ function App() {
     setLyricsSearchMsg({ kind: "ok", text: t("manualLrcApplied") });
   }
 
-  function validate(allowEmptyLyrics = false): string | null {
-    if (soundSource === "youtube" && !youtubeUrl.trim()) return t("valNeedYoutube");
-    if (soundSource === "file" && !filePath.trim()) return t("valNeedFile");
-    if (sourceMode === "score" && !scoreForm.file) return t("valNeedScore");
-    if (!lyricsText.trim() && !allowEmptyLyrics && sourceMode !== "score") return t("valNeedLyrics");
-    if (!title.trim()) return t("valNeedTitle");
-    if (!artist.trim()) return t("valNeedArtist");
+  // Devolve a mensagem e o id do campo que falhou.
+  function validate(allowEmptyLyrics = false): { msg: string; field: string } | null {
+    const fail = (key: Parameters<typeof t>[0], field: string) => ({ msg: t(key), field });
+    if (soundSource === "youtube" && !youtubeUrl.trim()) return fail("valNeedYoutube", "f-youtube");
+    if (soundSource === "file" && !filePath.trim()) return fail("valNeedFile", "f-file");
+    if (sourceMode === "score" && !scoreForm.file) return fail("valNeedScore", "f-score");
+    if (!lyricsText.trim() && !allowEmptyLyrics && sourceMode !== "score") return fail("valNeedLyrics", "f-lyrics");
+    if (!title.trim()) return fail("valNeedTitle", "f-title");
+    if (!artist.trim()) return fail("valNeedArtist", "f-artist");
     if (!outDir.trim()) {
       openSection("package"); // it may be closed
-      return t("valNeedOutDir");
+      return fail("valNeedOutDir", "f-outdir");
     }
     return null;
+  }
+
+  // after the next drawing: the section of the field may just be opening
+  function focusField(id: string) {
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "center" });
+    }, 50);
+  }
+
+  // Avisos da letra não impedem gerar, mas pedem confirmação.
+  async function confirmLyricsWarnings(): Promise<boolean> {
+    if (lyricsInfo.warnings.length === 0) return true;
+    return await ask(
+      t("lyricsWarningsConfirm", { warnings: lyricsInfo.warnings.map((w) => `• ${w}`).join("\n") }),
+      { title: APP_SHORT_NAME, kind: "warning" },
+    );
   }
 
   // Snapshot dos campos do formulário no objeto que run_pipeline espera.
@@ -869,15 +898,18 @@ function App() {
       const ok = await ask(t("lyricsEmptyTranscribeConfirm"), { title: APP_SHORT_NAME, kind: "warning" });
       if (!ok) {
         setError(t("valNeedLyrics"));
+        focusField("f-lyrics");
         return;
       }
       allowEmptyLyrics = true;
     }
-    const validationError = validate(allowEmptyLyrics);
-    if (validationError) {
-      setError(validationError);
+    const invalid = validate(allowEmptyLyrics);
+    if (invalid) {
+      setError(invalid.msg);
+      focusField(invalid.field);
       return;
     }
+    if (!(await confirmLyricsWarnings())) return;
     setError(null);
     const lang = await resolveLanguage();
     setQueue((q) => [...q, makeQueueItem(lang, allowEmptyLyrics)]);
@@ -1164,6 +1196,7 @@ function App() {
       if (!ok) {
         if (pending.length === 0) {
           setError(t("valNeedLyrics"));
+          focusField("f-lyrics");
           return;
         }
       } else {
@@ -1172,6 +1205,7 @@ function App() {
     }
 
     const formErr = validate(allowEmptyLyrics);
+    if (!formErr && !(await confirmLyricsWarnings())) return;
 
     // AVISO ANTES DE GERAR (2026-09-06): uma letra sincronizada cujos tempos
     // nao cabem no audio e o sintoma de gravacao errada, e o sidecar VAI
@@ -1200,7 +1234,8 @@ function App() {
     if (!formErr) {
       current = makeQueueItem(await resolveLanguage(), allowEmptyLyrics);
     } else if (pending.length === 0) {
-      setError(formErr);
+      setError(formErr.msg);
+      focusField(formErr.field);
       return;
     }
     // Pergunta ANTES de mexer na fila e no formulário: "não" deixa tudo como
@@ -1434,7 +1469,8 @@ function App() {
     return (
       <ReviewScreen
         outDir={reviewDir}
-        onClose={() => setReviewDir(null)}
+        initialTimeS={reviewAtS}
+        onClose={() => { setReviewDir(null); setReviewAtS(undefined); }}
         onSendToForm={async (d) => {
           // Everything needed to generate the song again: names, the lyrics
           // of the saved .txt (corrections included) and the source.
@@ -1461,6 +1497,7 @@ function App() {
             text: file || d.sourceUrl ? t("revToFormDone") : t("revToFormDoneNoUrl"),
           });
           setReviewDir(null);
+          setReviewAtS(undefined);
         }}
       />
     );
@@ -1511,6 +1548,7 @@ function App() {
   const youtubeField = (
     <>
     <input
+        id="f-youtube"
       type="text"
       value={youtubeUrl}
       onChange={(e) => { leaveLastRun(); setYoutubeUrl(e.target.value); setTrackDuration(null); setTrackAlbum(""); }}
@@ -1529,7 +1567,7 @@ function App() {
   );
   const fileField = (
     <div className="file-picker">
-      <input type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
+      <input id="f-file" type="text" value={filePath} readOnly placeholder={t("filePlaceholder")} />
       <button onClick={pickFile} disabled={isRunning}>
         {t("browse")}
       </button>
@@ -1537,7 +1575,7 @@ function App() {
   );
   const turnedOn = [
     duet && t("duetLabel"), skipSeparation && t("skipSeparationLabel"), mp4Export && t("mp4ExportLabel"), yargExport && t("yargExportLabel"),
-    midiExport && t("midiExportLabel"), romanize && ROMANIZABLE_LANGS.has(language) && t("romanizeLabel"), strictLrc && t("strictLrcLabel"),
+    midiExport && t("midiExportLabel"), romanize && ROMANIZABLE_LANGS.has(language) && t("romanizeLabel"), !!syncedLyrics && strictLrc && t("strictLrcLabel"),
     verifyAlignment && t("verifyAlignmentLabel"), withStems && t("withStemsLabel"), cleanWork && t("cleanWorkLabel"), cleanExtras && t("cleanExtrasLabel"),
   ].filter(Boolean) as string[];
 
@@ -1644,7 +1682,7 @@ function App() {
       )}
       {soundSource === "none" ? null : soundSource === "youtube" ? (
         <div className="field-group">
-          {sourceMode !== "score" && <><label>{t("youtubeLabel")}</label>{youtubeField}</>}
+          {sourceMode !== "score" && <><label htmlFor="f-youtube">{t("youtubeLabel")}</label>{youtubeField}</>}
           <label className="checkbox-line" title={t("withVideoTip")}>
             <input
               type="checkbox"
@@ -1653,12 +1691,12 @@ function App() {
               disabled={isRunning}
             />
             {t("withVideoLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("withVideoTip")} />
           </label>
           {withVideo && (
             <label title={t("maxVideoResolutionHint")}>
               {t("maxVideoResolutionLabel")}
-              <span className="tip-mark" aria-hidden="true">?</span>
+              <Tip text={t("maxVideoResolutionHint")} />
               <select
                 value={String(maxVideoResolution)}
                 onChange={(e) => setMaxVideoResolution(parseInt(e.target.value, 10))}
@@ -1675,7 +1713,7 @@ function App() {
         </div>
       ) : (
         <div className="field-group">
-          {sourceMode !== "score" && <><label>{t("fileLabel")}</label>{fileField}</>}
+          {sourceMode !== "score" && <><label htmlFor="f-file">{t("fileLabel")}</label>{fileField}</>}
           <label className="checkbox-line" title={t("bgVideoTip")}>
             <input
               type="checkbox"
@@ -1684,7 +1722,7 @@ function App() {
               disabled={isRunning}
             />
             {t("bgVideoLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("bgVideoTip")} />
           </label>
           {bgVideo && (
             <input
@@ -1700,21 +1738,21 @@ function App() {
 
       <div className="row">
         <div className="field-group">
-          <label>{t("titleLabel")}</label>
-          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isRunning} />
+          <label htmlFor="f-title">{t("titleLabel")}</label>
+          <input id="f-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isRunning} />
         </div>
         <div className="field-group">
-          <label>{t("artistLabel")}</label>
-          <input type="text" value={artist} onChange={(e) => setArtist(e.target.value)} disabled={isRunning} />
+          <label htmlFor="f-artist">{t("artistLabel")}</label>
+          <input id="f-artist" type="text" value={artist} onChange={(e) => setArtist(e.target.value)} disabled={isRunning} />
         </div>
       </div>
       {tagsMsg && <p className="field-hint">🎵 {tagsMsg}</p>}
 
       <div className="field-group lyrics-group">
         <div className="lyrics-head">
-          <label title={t("lyricsTip")}>
+          <label htmlFor="f-lyrics" title={t("lyricsTip")}>
             {t("lyricsLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("lyricsTip")} />
           </label>
           {lyricsInfo.lines > 0 && (
             <span className="lyrics-count">
@@ -1752,7 +1790,7 @@ function App() {
             </button>
           )}
         </div>
-        <textarea
+        <textarea id="f-lyrics" spellCheck={false}
           value={lyricsText}
           onChange={(e) => setLyricsText(e.target.value)}
           placeholder={t("lyricsPlaceholder")}
@@ -1805,8 +1843,8 @@ function App() {
       >
       <div className="package-grid">
         <div className="field-group">
-          <label>{t("languageLabel")}</label>
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isRunning}>
+          <label htmlFor="f-language">{t("languageLabel")}</label>
+          <select id="f-language" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={isRunning}>
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>{languageLabel(l)}</option>
             ))}
@@ -1824,11 +1862,11 @@ function App() {
           )}
         </div>
         <div className="field-group">
-          <label title={t("bpmTip")}>
+          <label htmlFor="f-bpm" title={t("bpmTip")}>
             {t("bpmLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("bpmTip")} />
           </label>
-          <input
+          <input id="f-bpm"
             type="number"
             value={bpm}
             onChange={(e) => setBpm(e.target.value)}
@@ -1837,11 +1875,11 @@ function App() {
           />
         </div>
         <div className="field-group">
-          <label title={t("transposeHint")}>
+          <label htmlFor="f-transpose" title={t("transposeHint")}>
             {t("transposeLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("transposeHint")} />
           </label>
-          <select value={transpose} onChange={(e) => setTranspose(e.target.value)} disabled={isRunning}>
+          <select id="f-transpose" value={transpose} onChange={(e) => setTranspose(e.target.value)} disabled={isRunning}>
             {[-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) => (
               <option key={n} value={String(n)}>
                 {n === 0 ? t("transposeOriginal") : `${n > 0 ? "+" : ""}${n}`}
@@ -1850,11 +1888,11 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("whisperModelHint")}>
+          <label htmlFor="f-whisper" title={t("whisperModelHint")}>
             {t("whisperModelLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("whisperModelHint")} />
           </label>
-          <select
+          <select id="f-whisper"
             value={whisperModel}
             onChange={(e) => setWhisperModel(e.target.value)}
             disabled={isRunning}
@@ -1865,11 +1903,11 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("audioFormatHint")}>
+          <label htmlFor="f-audiofmt" title={t("audioFormatHint")}>
             {t("audioFormatLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("audioFormatHint")} />
           </label>
-          <select
+          <select id="f-audiofmt"
             value={audioFormat}
             onChange={(e) => setAudioFormat(e.target.value as "ogg" | "mp3")}
             disabled={isRunning}
@@ -1879,11 +1917,11 @@ function App() {
           </select>
         </div>
         <div className="field-group">
-          <label title={t("ytCookiesHint")}>
+          <label htmlFor="f-cookies" title={t("ytCookiesHint")}>
             {t("ytCookiesLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("ytCookiesHint")} />
           </label>
-          <select
+          <select id="f-cookies"
             value={ytCookiesBrowser}
             onChange={(e) => setYtCookiesBrowser(e.target.value)}
             disabled={isRunning}
@@ -1897,11 +1935,11 @@ function App() {
           </select>
         </div>
         <div className="field-group wide">
-          <label title={t("soundHint")}>
+          <label htmlFor="f-sound" title={t("soundHint")}>
             {t("soundLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("soundHint")} />
           </label>
-          <select
+          <select id="f-sound"
             value={skipSeparation ? "original" : soundMode}
             onChange={(e) => setSoundMode(e.target.value as SoundMode)}
             disabled={isRunning || skipSeparation}
@@ -1914,9 +1952,9 @@ function App() {
       </div>
 
       <div className="field-group">
-        <label>{t("outDirLabel")}</label>
+        <label htmlFor="f-outdir">{t("outDirLabel")}</label>
         <div className="file-picker">
-          <input type="text" value={outDir} title={outDir} readOnly placeholder={t("outDirPlaceholder")} />
+          <input id="f-outdir" type="text" value={outDir} title={outDir} readOnly placeholder={t("outDirPlaceholder")} />
           <button onClick={pickOutDir} disabled={isRunning}>
             {t("outDirPick")}
           </button>
@@ -1941,7 +1979,7 @@ function App() {
             disabled={isRunning}
           />
           {t("duetLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("duetHint")} />
         </label>
         <label className="checkbox-line" title={t("skipSeparationHint")}>
           <input
@@ -1951,7 +1989,7 @@ function App() {
             disabled={isRunning}
           />
           {t("skipSeparationLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("skipSeparationHint")} />
         </label>
         <label className="checkbox-line" title={t("mp4ExportHint")}>
           <input
@@ -1961,7 +1999,7 @@ function App() {
             disabled={isRunning}
           />
           {t("mp4ExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("mp4ExportHint")} />
         </label>
         <label className="checkbox-line" title={t("yargExportHint")}>
           <input
@@ -1971,7 +2009,7 @@ function App() {
             disabled={isRunning}
           />
           {t("yargExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("yargExportHint")} />
         </label>
         <label className="checkbox-line" title={t("midiExportHint")}>
           <input
@@ -1981,7 +2019,7 @@ function App() {
             disabled={isRunning}
           />
           {t("midiExportLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("midiExportHint")} />
         </label>
         {ROMANIZABLE_LANGS.has(language) && (
           <label className="checkbox-line" title={t("romanizeHint")}>
@@ -1992,18 +2030,18 @@ function App() {
               disabled={isRunning}
             />
             {t("romanizeLabel")}
-            <span className="tip-mark" aria-hidden="true">?</span>
+            <Tip text={t("romanizeHint")} />
           </label>
         )}
         <label className="checkbox-line" title={t("strictLrcHint")}>
           <input
             type="checkbox"
-            checked={strictLrc}
+            checked={!!syncedLyrics && strictLrc}
             onChange={(e) => setStrictLrc(e.target.checked)}
-            disabled={isRunning}
+            disabled={isRunning || !syncedLyrics}
           />
           {t("strictLrcLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("strictLrcHint")} />
         </label>
         <label className="checkbox-line" title={t("verifyAlignmentHint")}>
           <input
@@ -2013,7 +2051,7 @@ function App() {
             disabled={isRunning}
           />
           {t("verifyAlignmentLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("verifyAlignmentHint")} />
         </label>
         <label className="checkbox-line" title={t("withStemsHint")}>
           <input
@@ -2023,7 +2061,7 @@ function App() {
             disabled={isRunning}
           />
           {t("withStemsLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("withStemsHint")} />
         </label>
         <label className="checkbox-line" title={t("cleanWorkHint")}>
           <input
@@ -2033,7 +2071,7 @@ function App() {
             disabled={isRunning}
           />
           {t("cleanWorkLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("cleanWorkHint")} />
         </label>
         <label className="checkbox-line" title={t("cleanExtrasHint")}>
           <input
@@ -2043,7 +2081,7 @@ function App() {
             disabled={isRunning}
           />
           {t("cleanExtrasLabel")}
-          <span className="tip-mark" aria-hidden="true">?</span>
+          <Tip text={t("cleanExtrasHint")} />
         </label>
         </div>
       </Section>
@@ -2067,7 +2105,7 @@ function App() {
       />
 
       {(isRunning || (currentStep > 0 && !result)) && (
-        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} />
+        <StepsCard currentStep={currentStep} isRunning={isRunning} time={`${minutes}:${seconds}`} noGpu={env !== null && (!env.gpuName || cudaOk === false)} />
       )}
 
       {cancelled && <div className="info-box">{t("cancelledInfo")}</div>}
@@ -2085,13 +2123,13 @@ function App() {
       )}
 
       {error && (
-        <div className="error-box">
+        <div className="error-box" role="alert">
           <strong>{t("errorPrefix")}</strong> {error}
         </div>
       )}
 
       {result && (
-        <ResultSummary result={result} />
+        <ResultSummary result={result} onOpenLine={(at) => { setReviewAtS(at); setReviewDir(result.outDir); }} />
       )}
       {result && (
         <div className="card next-card">

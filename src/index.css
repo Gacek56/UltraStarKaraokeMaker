@@ -203,7 +203,7 @@ button.secondary {
 .result-box p {
   font-size: 0.85rem;
   color: #b8b8c4;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------------------
@@ -579,7 +579,7 @@ button.danger:hover {
   padding: 0.6rem 1rem;
   margin-top: 0.8rem;
   font-size: 0.85rem;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .link-button {
@@ -1000,9 +1000,15 @@ button.danger:hover {
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
-button:focus-visible {
+button:focus-visible,
+summary:focus-visible {
   outline: 2px solid #4f8ef7;
   outline-offset: 1px;
+}
+/* Botão ativo já é azul: o contorno azul sumia nele. */
+button.active:focus-visible {
+  outline-color: #fff;
+  outline-offset: 2px;
 }
 
 /* Revisão: minimapa + painel de versos (07/2026) */
@@ -1368,6 +1374,10 @@ body { overflow: hidden; }
   font-size: 0.6rem;
   vertical-align: 1px;
 }
+.tip-mark:focus-visible {
+  outline: 2px solid #4f8ef7;
+  outline-offset: 2px;
+}
 .ws-left .lyrics-group textarea {
   flex: 1;
   min-height: 0;
@@ -1417,6 +1427,8 @@ body { overflow: hidden; }
 .card .row { margin-bottom: 0.8rem; }
 .options-card { display: flex; flex-direction: column; gap: 2px; }
 .options-card .checkbox-line { margin-top: 0.35rem; }
+/* Opção que depende de outra (vozes de apoio sem backtrack, .lrc sem letra sincronizada). */
+.options-card .checkbox-line:has(input:disabled) { opacity: 0.45; }
 .package-grid {
   display: grid;
   /* a third column only when each one keeps 200px, so list labels fit */
@@ -2199,3 +2211,4 @@ body { overflow: hidden; }
 .score-sound > label { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
 .score-sound > label input { width: 90px; }
 .lyrics-group > .link-button { margin-top: 0.45rem; line-height: 1.4; flex: none; }
+.suspect-index .link-button { text-align: left; }

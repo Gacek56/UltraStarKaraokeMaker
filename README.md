@@ -12,7 +12,7 @@ This fork adds the Polish language and several improvements to USKMaker. We are 
 
 Since version 0.2.0:
 
-- the fork is based on USKMaker 2.16.1,
+- the fork is based on USKMaker 2.17.0,
 - Polish is an additional, third language next to English and Portuguese, instead of replacing Portuguese,
 - the Linux code of the original is kept, but this fork builds and tests only the Windows version.
 
@@ -123,6 +123,10 @@ Changes made in this fork, by the version that introduced them.
 - **List of your songs** - next to the queue there is a tab with every song of the output folder: search by title or artist while typing (accents do not matter), test, edit, open the song window or its folder, or move the song to the recycle bin.
 - **Sections of the main window can be closed** - UltraStar Deluxe, package, options and the queue; a closed one shows a short summary, and the choice is remembered.
 - **Audio/video source of a score in one row**, with an explanation why the recording needs vocals.
+
+### Since 0.5.0
+
+- **Based on USKMaker 2.17.0** of the author. From his version: "1st note to cursor" in the editor moves the whole song so that the first sung note starts where the playback is; a click on a doubtful verse in the result opens the editor there; the program asks before generating when it has doubts about the lyrics; the steps say what takes longer without a graphics card and that the first song downloads the models; a click on "?" no longer ticks its option; a missing field gets the cursor; clearer names of the options. His groups of options and the "Advanced" section are left out, because the sections of the main window can already be closed here.
 
 ## License
 

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
+import Tip from "./Tip";
 import { SCORE_EXTS, useVoiceName } from "../review/ScorePanel";
 import type { ScoreVoice } from "../review/score";
 
@@ -61,9 +62,9 @@ export default function ScoreSource({ form, onChange, language, disabled, onRead
 
   return (
     <div className="field-group score-source">
-      <label title={t("scoreSourceHint")}>{t("scoreFiles")} <span className="tip-mark" aria-hidden="true">?</span></label>
+      <label htmlFor="f-score" title={t("scoreSourceHint")}>{t("scoreFiles")} <Tip text={t("scoreSourceHint")} /></label>
       <div className="file-picker">
-        <input type="text" value={form.file ? short(form.file) : ""} title={form.file} readOnly placeholder={t("scorePlaceholder")} />
+        <input id="f-score" type="text" value={form.file ? short(form.file) : ""} title={form.file} readOnly placeholder={t("scorePlaceholder")} />
         <button onClick={() => void pick("file")} disabled={disabled || busy}>{t("browse")}</button>
         <button onClick={() => void pick("textFile")} disabled={disabled || busy || !form.file} title={t("scoreTextHint")}>
           {t("scoreTextShort")}{form.textFile ? " ✓" : ""}
@@ -85,7 +86,7 @@ export default function ScoreSource({ form, onChange, language, disabled, onRead
           </label>
         </div>
       )}
-      <label htmlFor="score-sound" title={t("scoreSoundHint")}>{t("scoreSound")} <span className="tip-mark" aria-hidden="true">?</span></label>
+      <label htmlFor="score-sound" title={t("scoreSoundHint")}>{t("scoreSound")} <Tip text={t("scoreSoundHint")} /></label>
       <div className="score-sound">
         <select id="score-sound" value={form.sound} disabled={disabled} onChange={(e) => onChange({ ...form, sound: e.target.value as ScoreForm["sound"] })}>
           <option value="youtube">{t("tabYoutube")}</option>

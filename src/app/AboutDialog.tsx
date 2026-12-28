@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useI18n } from "../i18n";
 import { APP_SHORT_NAME, BASE_VERSION } from "./appName";
@@ -20,6 +20,12 @@ export default function AboutDialog({
   const { t } = useI18n();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   // The app window does not follow web links by itself: the opener plugin
   // hands them to the default browser.
   const link = (id: keyof typeof LINKS, label: string) => (
@@ -38,7 +44,13 @@ export default function AboutDialog({
 
   return (
     <div className="about-overlay" onClick={onClose}>
-      <div className="about-box" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="about-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("aboutTitle")}
+        onClick={(e) => e.stopPropagation()}
+      >
         <LogoMark size={56} />
         <h2>{t("aboutTitle", { name: APP_SHORT_NAME })}</h2>
         <p className="about-version">
@@ -52,6 +64,7 @@ export default function AboutDialog({
           <h3>{t("aboutModTitle")}</h3>
           <p>{t("aboutModNote", { base: BASE_VERSION })}</p>
           <p>{link("modRepo", t("aboutModRepo"))}</p>
+          <p>{t("aboutLicense")} {link("weights", "CC-BY-NC 4.0")}</p>
         </section>
 
         <section className="about-section">

@@ -20,6 +20,7 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         { "url": "https://github.com/Gacek56/UltraStarKaraokeMaker" },
+        { "url": "https://creativecommons.org/licenses/by-nc/4.0/" },
         { "url": "https://github.com/walterfr/UltraStarKaraokeMaker" },
         { "url": "https://www.instagram.com/prof.walterfr" },
         { "url": "https://github.com/sponsors/walterfr" },

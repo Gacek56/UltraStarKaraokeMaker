@@ -37,6 +37,8 @@ import {
 import { countLines, lineOf, nextSuspectLine, type LineRange } from "./suspectLines";
 import { useI18n } from "../i18n";
 import LyricTimingPanel from "./LyricTimingPanel";
+import CoverButton from "../app/CoverButton";
+import type { AppliedCover } from "../app/CoverDialog";
 import PianoKeyboard from "./PianoKeyboard";
 import ShortcutLegend from "./ShortcutLegend";
 import {
@@ -1858,13 +1860,22 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
   // Marks the verse of the selected note as checked; again: takes it back.
   const confirmSelectedLine = useCallback(() => {
     const s = songRef.current;
-    const sel = selectedRef.current;
-    if (!s || sel === null) return;
+    if (!s) return;
+    let sel = selectedRef.current;
+    if (sel === null) {
+      // No note selected: use the line under the time cursor (the highlighted one).
+      const now = audioRef.current?.currentTime ?? 0;
+      sel = 0;
+      for (let i = 0; i < s.notes.length; i++) {
+        if (beatToSec(s, s.notes[i].start_beat) <= now + 0.05) sel = i;
+      }
+    }
     const line = lineOf(s.notes.length, s.phrase_breaks_after_index, sel);
     if (!line) return;
     const notes = indicesOf(line, editable(s, visibleSingerRef.current));
     if (!notes.some((i) => s.notes[i].note_type !== "F")) return;
-    const on = markOf(s, notes) !== "checked";
+    // without a selected note nothing shows the mark, so it is never taken back
+    const on = selectedRef.current === null || markOf(s, notes) !== "checked";
     mutate((d) => { setChecked(d.notes, notes, on); });
     draw();
   }, [mutate, draw]);
@@ -3087,6 +3098,21 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
     }
   }
 
+  // The files are already on disk. The song in memory (and every undo step)
+  // must know the new names too, or the next save would drop the cover.
+  function handleCoverApplied(c: AppliedCover) {
+    const withCover = (s: USSong): USSong => ({
+      ...s, cover_filename: c.cover, background_filename: c.bg ?? s.background_filename, cover_url: c.cover_url,
+    });
+    for (const stack of [historyRef, redoRef]) {
+      stack.current = stack.current.map((step) => JSON.stringify(withCover(JSON.parse(step))));
+    }
+    if (!songRef.current) return;
+    const next = withCover(songRef.current);
+    songRef.current = next;
+    setSong(next);
+  }
+
   async function handleClose() {
     if (dirty) {
       const leave = await ask(t("revConfirmDiscard"), { title: APP_SHORT_NAME, kind: "warning" });
@@ -3191,6 +3217,13 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
         >
           {t("bakButton")}
         </button>),
+    },
+    {
+      id: "cover", bar: "file", label: t("coverButton"),
+      node: (<CoverButton
+          dir={outDir} artist={song.artist} title={song.title} disabled={saving}
+          onOpen={pausePlayback} onApplied={handleCoverApplied}
+        />),
     },
     {
       id: "exportMidi", bar: "file", label: t("exportMidiButton"),
@@ -3545,7 +3578,7 @@ export default function ReviewScreen({ outDir, onClose, onSendToForm, initialTim
       node: (
         <button
           className={lineChecked ? "check-on" : "jump-interpolated"} aria-pressed={lineChecked}
-          onClick={confirmSelectedLine} disabled={selected === null}
+          onClick={confirmSelectedLine}
           title={t(lineChecked ? "chkLineUndoHint" : "revConfirmLineTitle")}
         >
           {lineChecked ? `✓ ${t("chkLineDone")}` : t("revConfirmLine")}

@@ -91,11 +91,22 @@ show_tail() {
     done
 }
 
+IS_MAC=0
+OS_LABEL="Linux"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    IS_MAC=1
+    OS_LABEL="macOS"
+fi
+
 echo "${C_CYAN}=============================================${C_RESET}"
-echo "${C_CYAN}$(T " USKMaker - AI environment setup (Linux) " " USKMaker mod. PL - konfiguracja środowiska AI (Linux) " " USKMaker mod. PL - configuração do ambiente de IA (Linux) ")${C_RESET}"
+echo "${C_CYAN}$(T " USKMaker - AI environment setup ($OS_LABEL) " " USKMaker mod. PL - konfiguracja środowiska AI ($OS_LABEL) " " USKMaker mod. PL - configuração do ambiente de IA ($OS_LABEL) ")${C_RESET}"
 echo "${C_CYAN}=============================================${C_RESET}"
 
-if [[ "$(uname -s)" != "Linux" ]]; then
+if [[ "$IS_MAC" -eq 1 ]]; then
+    [[ "$(uname -m)" == "arm64" ]] || fail "On macOS only Apple Silicon is supported (detected: $(uname -m))."
+    # Apps opened from Finder get a minimal PATH without Homebrew.
+    export PATH="/opt/homebrew/bin:$PATH"
+elif [[ "$(uname -s)" != "Linux" ]]; then
     fail "$(T "This script is for Linux (detected: $(uname -s)). On Windows use setup-sidecar.ps1." "Ten skrypt jest dla Linuksa (wykryto: $(uname -s)). W Windows użyj setup-sidecar.ps1." "Este script é para Linux (detectado: $(uname -s)). No Windows use setup-sidecar.ps1.")"
 fi
 
@@ -155,6 +166,10 @@ done
 
 # Dica de instalação por gerenciador. Argumentos: dnf apt pacman zypper.
 pkg_hint() {
+    if [[ "$IS_MAC" -eq 1 ]]; then
+        info "  Install it with:  brew install ffmpeg-full   (then run this setup again)"
+        return
+    fi
     case "$PKG_MGR" in
         dnf)     info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo dnf install $1" ;;
         apt-get) info "  $(T "Install it with" "Zainstaluj poleceniem" "Instale com"):  sudo apt install $2" ;;
@@ -176,7 +191,11 @@ PREFLIGHT_FAILED=0
 # o uv compila na hora. Sem compilador a instalação morre lá no meio do passo
 # de dependências, com um erro de build que não diz "falta o gcc" de um jeito
 # óbvio - depois de já ter baixado o torch inteiro. Melhor barrar aqui.
-if command -v cc >/dev/null 2>&1; then
+if [[ "$IS_MAC" -eq 1 ]] && ! xcode-select -p >/dev/null 2>&1; then
+    # /usr/bin/cc always exists on macOS, but is only a stub without the tools.
+    printf '    %s[MISSING]%s Xcode Command Line Tools - install with: xcode-select --install\n' "$C_RED" "$C_RESET"
+    PREFLIGHT_FAILED=1
+elif command -v cc >/dev/null 2>&1; then
     ok "$(T "C compiler: $(command -v cc)" "Kompilator C: $(command -v cc)" "Compilador C: $(command -v cc)")"
 elif command -v gcc >/dev/null 2>&1; then
     # Sem `cc` no PATH, o setuptools não acharia o compilador sozinho.
@@ -199,6 +218,14 @@ fi
 # NÃO é fatal para o setup: o ambiente Python fica pronto sem ele, e o
 # usuário pode instalar o ffmpeg depois. Mas sem ele nenhuma música é gerada,
 # então o aviso é grande e se repete no fim.
+# macOS: Homebrew's plain `ffmpeg` has no libvorbis/libass/rubberband, and
+# `ffmpeg-full` is keg-only. Link it into BIN_DIR, where the app looks first.
+MAC_FF="/opt/homebrew/opt/ffmpeg-full/bin"
+if [[ "$IS_MAC" -eq 1 && -x "$MAC_FF/ffmpeg" ]]; then
+    mkdir -p "$BIN_DIR"
+    ln -sf "$MAC_FF/ffmpeg" "$BIN_DIR/ffmpeg"
+    ln -sf "$MAC_FF/ffprobe" "$BIN_DIR/ffprobe"
+fi
 FFMPEG_BIN=""
 if [[ -x "$BIN_DIR/ffmpeg" ]]; then
     FFMPEG_BIN="$BIN_DIR/ffmpeg"
@@ -259,6 +286,7 @@ case "$(uname -m)" in
     aarch64|arm64) ARCH_TRIPLE="aarch64-unknown-linux-gnu" ;;
     *) ARCH_TRIPLE="" ;;
 esac
+[[ "$IS_MAC" -eq 1 ]] && ARCH_TRIPLE="aarch64-apple-darwin"
 
 # ---------------------------------------------------------------------------
 # Confirmação (só no modo interativo, num terminal)
@@ -372,6 +400,11 @@ elif [[ "$HAS_AMD" -eq 1 ]]; then
     done
     ok "$(T "AMD GPU detected (/dev/kfd present${gfx:+, gfx_target_version $gfx}) - torch with ROCm (rocm6.4)." "Wykryto kartę AMD (jest /dev/kfd${gfx:+, gfx_target_version $gfx}) - torch z ROCm (rocm6.4)." "Placa AMD detectada (/dev/kfd presente${gfx:+, gfx_target_version $gfx}) - torch com ROCm (rocm6.4).")"
     TORCH_INDEX="https://download.pytorch.org/whl/rocm6.4"
+    SEP_EXTRA="cpu"
+elif [[ "$IS_MAC" -eq 1 ]]; then
+    # The macOS arm64 wheel already includes Metal (MPS) support.
+    ok "Apple Silicon detected - torch for macOS arm64."
+    TORCH_INDEX="https://download.pytorch.org/whl/cpu"
     SEP_EXTRA="cpu"
 else
     warn "$(T "No NVIDIA GPU (nvidia-smi) or AMD GPU with ROCm (/dev/kfd) detected - CPU torch (it works, but ~10 min per song)." "Nie wykryto karty NVIDIA (nvidia-smi) ani AMD z ROCm (/dev/kfd) - torch na procesor (działa, ale ok. 10 min na piosenkę)." "Nenhuma placa NVIDIA (nvidia-smi) ou AMD com ROCm (/dev/kfd) detectada - torch para CPU (funciona, mas leva uns 10 min por música).")"

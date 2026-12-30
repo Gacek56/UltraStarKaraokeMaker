@@ -12,9 +12,9 @@ This fork adds the Polish language and several improvements to USKMaker. We are 
 
 Since version 0.2.0:
 
-- the fork is based on USKMaker 2.17.0,
+- the fork is based on USKMaker 2.18.1,
 - Polish is an additional, third language next to English and Portuguese, instead of replacing Portuguese,
-- the Linux code of the original is kept, but this fork builds and tests only the Windows version.
+- the Linux and macOS code of the original is kept, but this fork builds and tests only the Windows version.
 
 ## Features
 
@@ -41,6 +41,15 @@ Features that come from the original program, with the version of this fork that
 - **Microphone delay calibration** in the note editor.
 - **Export for USDB** - a `.txt` prepared for the UltraStar song database.
 - **Better syllables** in English, Portuguese, Spanish, German, Italian, French and Japanese (romaji).
+
+### Since 0.6.0 (from the original 2.18.1)
+
+- **Get cover** - pick an image from YouTube, iTunes or Deezer, paste a link or use a file; in the queue, the song window and the note editor.
+- **Search Tekstowo / Letras** - for Polish and Portuguese songs, a button opens a search on tekstowo.pl or letras.mus.br in the browser.
+- **Other versions of the lyrics** - a list to choose from, and a second search without extras such as "(Official Video)".
+- **Links to YouTube searches, playlists and channels are refused**, with an explanation, instead of downloading everything.
+- **iTunes store of the song language** and, when no cover is found, the thumbnail of the video.
+- **AI environment without the Visual C++ files is recognised** at start; running the setup again adds them.
 
 ## Modified
 
@@ -127,6 +136,14 @@ Changes made in this fork, by the version that introduced them.
 ### Since 0.5.0
 
 - **Based on USKMaker 2.17.0** of the author. From his version: "1st note to cursor" in the editor moves the whole song so that the first sung note starts where the playback is; a click on a doubtful verse in the result opens the editor there; the program asks before generating when it has doubts about the lyrics; the steps say what takes longer without a graphics card and that the first song downloads the models; a click on "?" no longer ticks its option; a missing field gets the cursor; clearer names of the options. His groups of options and the "Advanced" section are left out, because the sections of the main window can already be closed here.
+
+### Since 0.6.0
+
+- **Based on USKMaker 2.18.1** of the author (see Features).
+- **"Get cover" keeps your files** - the previous cover stays in the folder under a dated name, and a background the song already has is replaced only when "Use it as the background too" is ticked.
+- **"Confirm verse" without a selected note** confirms the verse that is being played, as in the original; here a second click does not take it back.
+- **Polish texts and syllables stay the ones of this fork**, including the logs, which are in Polish too.
+- The macOS version is not built here.
 
 ## License
 

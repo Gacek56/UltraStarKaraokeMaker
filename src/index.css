@@ -738,8 +738,9 @@ button.danger:hover {
 }
 .queue-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.15rem 0.6rem;
   padding: 0.35rem 0.5rem;
   border-radius: 6px;
   background: #1b1b24;
@@ -1230,6 +1231,13 @@ button.active:focus-visible {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+.lyrics-candidates { font-size: 0.8rem; color: #9a9aa8; margin: 0.2rem 0 0.4rem; }
+.lyrics-candidates summary { cursor: pointer; }
+.lyrics-candidates ul { list-style: none; margin: 0.3rem 0 0; padding: 0; max-height: 130px; overflow-y: auto; }
+.lyrics-candidates li { display: flex; justify-content: space-between; gap: 0.8rem; padding: 2px 0; }
+.lyrics-candidates li span { white-space: nowrap; }
+.lyrics-candidates .link-button { text-align: left; }
 
 .field-hint {
   color: #77778a;
@@ -2212,3 +2220,46 @@ body { overflow: hidden; }
 .score-sound > label input { width: 90px; }
 .lyrics-group > .link-button { margin-top: 0.45rem; line-height: 1.4; flex: none; }
 .suspect-index .link-button { text-align: left; }
+
+.cover-box {
+  background: #17171f;
+  border: 1px solid #33333f;
+  border-radius: 12px;
+  padding: 1.2rem 1.4rem;
+  width: min(820px, 94vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.cover-box h2 { margin: 0; font-size: 1.15rem; }
+.cover-row { display: flex; gap: 0.5rem; }
+.cover-row input { flex: 1; min-width: 0; }
+.cover-row button, .cover-foot button { white-space: nowrap; }
+.cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.6rem;
+  overflow-y: auto;
+  min-height: 180px;
+  align-content: start;
+}
+.cover-item {
+  padding: 4px;
+  background: #0d0d12;
+  border: 2px solid #33333f;
+  border-radius: 8px;
+  color: #b8b8c4;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.cover-item img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; margin-bottom: 4px; }
+.cover-item:hover, .cover-item:focus-visible { border-color: #4f8ef7; }
+.cover-item.chosen { border-color: #4caf7a; color: #8fe0b0; }
+.cover-foot { display: flex; gap: 0.5rem; align-items: center; }
+.cover-foot span { flex: 1; font-size: 0.85rem; }
+.cover-ok { color: #8fe0b0; }
+.cover-error { color: #f08a8a; }
+.cover-box .cover-row input { padding: 0.5rem 0.7rem; background: #1b1b24; color: #e8e8ec; border: 1px solid #33333f; border-radius: 6px; font: inherit; font-size: 0.88rem; }
+.cover-box .cover-bg { margin: 0; }
+.cover-item span { overflow-wrap: anywhere; }

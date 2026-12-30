@@ -92,6 +92,7 @@ MESSAGES_PL: dict[str, str] = {
     "main.done": "[bold green]Przetwarzanie zakończone",
     "main.out_ready": "Folder gotowy: [bold]{path}[/bold]",
     "main.reminder": "[yellow]Przypomnienie:[/yellow] zanim uznasz plik .txt za gotowy, przejrzyj go i sprawdź w UltraStar Deluxe.",
+    "download.not_a_video": "To link do wyników wyszukiwania, playlisty albo kanału YouTube, a nie do filmu. Użyj linku konkretnego filmu.",
     "download.what_audio": "dźwięku",
     "download.what_video": "wideo",
     "download.what_bgvideo": "teledysku na tło",

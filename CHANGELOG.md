@@ -4,6 +4,33 @@ Todas as mudanças relevantes do USKMaker. *(English: [CHANGELOG.en.md](CHANGELO
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota o [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.18.1] - 2026-12-30
+
+Correção para o Windows: ambiente de IA criado antes da v2.15.2 agora é detectado e reparado pelo setup.
+
+### Corrigido
+
+- **Windows: ambiente de IA sem as DLLs do Visual C++ não aparece mais como pronto.** Um ambiente criado antes da v2.15.2 passava na checagem de abertura e só quebrava na geração (`libtorchaudio.pyd (or one of its dependencies)`). Agora a abertura confere `vcomp140.dll`, `msvcp140.dll` e `msvcp140_1.dll` e, faltando alguma, pede para rodar o setup de novo, que as instala.
+
+## [2.18.0] - 2026-12-29
+
+Suporte ao macOS (Apple Silicon), interface em polonês, janela para escolher capas e melhorias na busca de letras e links do YouTube.
+
+### Adicionado
+
+- **Baixar capa** na fila, na Revisão e no painel de pacote: escolha uma imagem do YouTube, iTunes ou Deezer, cole um link ou use um arquivo. Ela vira a capa e o fundo, e as notas não mudam. A busca automática também consulta a loja do iTunes do idioma da música e, sem nenhuma capa, usa a miniatura do vídeo.
+- **Buscar no Tekstowo / Letras**: em músicas em polonês ou português, um botão ao lado de **Buscar letra** abre no navegador a busca no tekstowo.pl ou no letras.mus.br. O idioma vem da letra ou do título; se eles não dizem, vale o escolhido.
+- **Interface em polonês**: botão **PL** ao lado de PT e EN, incluindo as mensagens de erro. O log técnico fica em inglês.
+- **Buscar letra** tenta de novo sem os extras do título ("(Official Video)", "feat.") quando a consulta exata não acha nada, e lista **outras versões da letra** para escolher. Os tempos só são usados quando o artista e a duração batem.
+- **macOS (Apple Silicon)**, compilado a partir do código: o `setup-sidecar.sh` prepara o ambiente de IA, a separação vocal roda na GPU da Apple (Metal/MPS) com volta para a CPU, e o Tauri gera um `.app` com ícone e permissão de microfone. Microfone e teclado MIDI ainda por verificar. Windows e Linux não mudam.
+
+### Corrigido
+
+- Um link de **busca, playlist ou canal do YouTube** é recusado na hora, com aviso para usar o link do vídeo. Antes o yt-dlp baixava todos os resultados e a fila não andava.
+- Letras em **polonês** são divididas em sílabas com o dicionário polonês em vez do português ("dzi-siaj", não "dzi-si-aj"): 71 de 75 palavras divididas à mão coincidem, antes eram 24.
+- **Revisão**: uma nota confirmada não conta mais como duvidosa por causa de um salto de pitch, então o contador pode chegar a zero.
+- **Revisão**: **Confirmar linha** também funciona sem nota selecionada: usa a linha sob o cursor de reprodução.
+
 ## [2.17.0] - 2026-12-27
 
 Interface revista a partir da avaliação de um usuário novo: opções agrupadas, ajuda e rótulos acessíveis, Revisão aberta na linha suspeita e GAP pela 1ª nota cantada.

@@ -14,8 +14,10 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import ReviewScreen from "./review/ReviewScreen";
 import { useI18n, StrKey } from "./i18n";
 import { isApprovedLrc } from "./review/lrcTiming";
-import { suggestLanguage, suspiciousTags } from "./langDetect";
+import { songLanguage, suggestLanguage, suspiciousTags } from "./langDetect";
 import { isHeader, sungText, textByLanguage, unknownTags } from "./lyricTags";
+import { lyricsSiteFor } from "./app/lyricsSites";
+import { cleanTitle } from "./app/lyricsMatch";
 import {
   findLyrics,
   LRC_HARD_MARGIN_S,
@@ -24,7 +26,11 @@ import {
   lrcFitsAudio,
   fmtMMSS,
   lrcToPlain,
+  candidatePlain,
+  candidateTiming,
+  type LrclibTrack,
 } from "./app/lrclib";
+import { type LyricsCandidate } from "./app/lyricsMatch";
 import type {
   SourceMode,
   PipelineResult,
@@ -52,6 +58,7 @@ import ScoreSource, { EMPTY_SCORE, type ScoreForm } from "./app/ScoreSource";
 import AssetPanel from "./app/AssetPanel";
 import Section, { openSection } from "./app/Section";
 import SongsPanel from "./app/SongsPanel";
+import { isYoutubeListPage } from "./app/youtubeLink";
 import StepsCard, { STEP_KEYS } from "./app/StepsCard";
 import ResultSummary from "./app/ResultSummary";
 import { appWindow, useWindowState } from "./app/appWindow";
@@ -114,6 +121,10 @@ function App() {
     const parts = textByLanguage(lyricsText);
     return suggestLanguage(language, (parts.get("") ?? "") + (parts.get(language) ?? ""));
   }, [language, lyricsText]);
+  const lyricsSite = useMemo(
+    () => lyricsSiteFor(songLanguage(language, lyricsText, title, artist)),
+    [language, lyricsText, title, artist],
+  );
   const [bpm, setBpm] = useState("");
   // Tom fixo: transpõe o pacote N semitons. Por-música (não persiste): cada
   // faixa tem seu tom, guardar entre gerações transporia a próxima sem querer.
@@ -156,6 +167,8 @@ function App() {
   // letra depois da busca é seguro: linhas divergentes simplesmente não casam.
   const [syncedLyrics, setSyncedLyrics] = useState<string | null>(null);
   const [lyricsSearching, setLyricsSearching] = useState(false);
+  const [lyricsCandidates, setLyricsCandidates] = useState<LyricsCandidate<LrclibTrack>[]>([]);
+  const insertedLyricsRef = useRef("");
   const [lyricsSearchMsg, setLyricsSearchMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
   // Colar .lrc manualmente: caminho alternativo à busca automática (LRCLIB)
   // - gêneros pouco indexados (ex.: EBM/industrial/darkwave) não aparecem na
@@ -596,6 +609,7 @@ function App() {
     leaveLastRun();
     setFetchingInfo(true);
     setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
     try {
       const info = await invoke<{
         title?: string | null; artist?: string | null; duration?: number | null;
@@ -645,6 +659,7 @@ function App() {
     }
     setLyricsSearching(true);
     setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
     try {
       // ANTES do LRCLIB: uma letra APROVADA por ouvido (tela de revisão ->
       // "Tempos da letra") já foi conferida NESTA gravação, então vale mais
@@ -673,6 +688,7 @@ function App() {
       const pick = await findLyrics(artist, title, trackAlbum, trackDuration, lang);
       const { primary, synced, plain, durationPickNote, searchFailedStatus, known } = pick;
       let timingFits = pick.timingFits;
+      setLyricsCandidates(pick.candidates);
 
       if (!plain && !synced) {
         if (!primary && searchFailedStatus !== null) {
@@ -680,10 +696,11 @@ function App() {
           return;
         }
         // inclui o caso instrumental=true (faixa sem letra)
-        setLyricsSearchMsg({ kind: "warn", text: t("lyricsNotFound") });
+        setLyricsSearchMsg({ kind: "warn", text: t(pick.candidates.length ? "lyricsOnlyOthers" : "lyricsNotFound") });
         return;
       }
       setLyricsText(plain);
+      insertedLyricsRef.current = plain;
       setSyncedLyrics(synced);
       if (synced && !lrcFitsAudio(synced, known)) timingFits = false;
       setLyricsSearchMsg(
@@ -707,6 +724,27 @@ function App() {
     }
   }
 
+  // Another version from the list. Only asks when the user's own text would be lost.
+  async function applyLyricsCandidate(c: LyricsCandidate<LrclibTrack>) {
+    if (lyricsText.trim() && lyricsText !== insertedLyricsRef.current) {
+      const ok = await ask(t("lyricsOverwriteConfirm"), { title: APP_SHORT_NAME });
+      if (!ok) return;
+    }
+    const plain = candidatePlain(c);
+    const synced = candidateTiming(c, trackDuration && trackDuration > 0 ? trackDuration : null);
+    setLyricsText(plain);
+    insertedLyricsRef.current = plain;
+    setSyncedLyrics(synced);
+    setLyricsSearchMsg(synced
+      ? { kind: "ok", text: t("lyricsFoundSynced") }
+      : { kind: "warn", text: t("lyricsFoundPlain") });
+  }
+
+  function openLyricsSite(domain: string) {
+    invoke("open_lyrics_search", { query: `${artist.trim()} ${cleanTitle(title)}`.trim(), site: domain, lang })
+      .catch((err) => setLyricsSearchMsg({ kind: "err", text: String(err) }));
+  }
+
   // Legenda do vídeo como letra: mesmo destino da busca do LRCLIB e, como
   // ela, NÃO aprovada (o pipeline segue desconfiando dos tempos).
   async function applyYoutubeSubs() {
@@ -718,6 +756,7 @@ function App() {
     }
     setLyricsSearching(true);
     setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
     try {
       const res = await invoke<{ lrc?: string; kind?: string; lang?: string; error?: string }>(
         "fetch_youtube_subs",
@@ -768,6 +807,7 @@ function App() {
   function validate(allowEmptyLyrics = false): { msg: string; field: string } | null {
     const fail = (key: Parameters<typeof t>[0], field: string) => ({ msg: t(key), field });
     if (soundSource === "youtube" && !youtubeUrl.trim()) return fail("valNeedYoutube", "f-youtube");
+    if (soundSource === "youtube" && isYoutubeListPage(youtubeUrl)) return fail("valYoutubeList", "f-youtube");
     if (soundSource === "file" && !filePath.trim()) return fail("valNeedFile", "f-file");
     if (sourceMode === "score" && !scoreForm.file) return fail("valNeedScore", "f-score");
     if (!lyricsText.trim() && !allowEmptyLyrics && sourceMode !== "score") return fail("valNeedLyrics", "f-lyrics");
@@ -854,6 +894,7 @@ function App() {
     setLyricsText("");
     setSyncedLyrics(null);
     setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
     setTitle("");
     setArtist("");
     setBpm("");
@@ -1356,6 +1397,7 @@ function App() {
     setLyricsText("");
     setSyncedLyrics(null);
     setLyricsSearchMsg(null);
+    setLyricsCandidates([]);
     setTitle("");
     setArtist("");
     setBpm("");
@@ -1784,12 +1826,40 @@ function App() {
           <button className="mini-button" onClick={searchLyrics} disabled={isRunning || lyricsSearching}>
             {lyricsSearching ? <><span className="spinner" /> {t("searchingLyrics")}</> : t("searchLyrics")}
           </button>
+          {lyricsSite && (
+            <button
+              className="mini-button"
+              title={t("lyricsSiteHint", { site: lyricsSite.name })}
+              onClick={() => openLyricsSite(lyricsSite.domain)}
+              disabled={isRunning || !title.trim()}
+            >
+              {t("lyricsSiteButton", { site: lyricsSite.name })}
+            </button>
+          )}
           {soundSource === "youtube" && youtubeUrl.trim() && (
             <button className="mini-button" title={t("ytSubsHint")} onClick={applyYoutubeSubs} disabled={isRunning || lyricsSearching}>
               {t("ytSubsButton")}
             </button>
           )}
         </div>
+        {lyricsCandidates.length > 0 && !isRunning && (
+          <details className="lyrics-candidates" open={!lyricsText.trim()}>
+            <summary>{t("lyricsOthers", { n: lyricsCandidates.length })}</summary>
+            <ul>
+              {lyricsCandidates.map((c, i) => (
+                <li key={i}>
+                  <button type="button" className="link-button" onClick={() => void applyLyricsCandidate(c)}>
+                    {c.track.artistName} - {c.track.trackName}
+                  </button>
+                  <span>
+                    {c.track.duration ? `${fmtMMSS(c.track.duration)} · ` : ""}
+                    {t(c.level === "title" ? "lyricsOtherArtist" : c.track.syncedLyrics?.trim() ? "lyricsTimed" : "lyricsPlainOnly")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <textarea id="f-lyrics" spellCheck={false}
           value={lyricsText}
           onChange={(e) => setLyricsText(e.target.value)}

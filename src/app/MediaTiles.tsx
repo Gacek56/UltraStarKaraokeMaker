@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "../i18n";
 import { APP_SHORT_NAME } from "./appName";
+import CoverButton from "./CoverButton";
 import FrameDialog from "./FrameDialog";
 import { formatLength, lengthDifference, lengthDiffers } from "./length";
 import type { PackageAnalysis } from "./types";
@@ -155,6 +156,10 @@ export default function MediaTiles({
         <button className="mini-button" disabled={busy} title={path ? fileName(path) : undefined} onClick={() => void pick(kind, !!path)}>
           {t("mediaPick")}
         </button>
+        {kind === "cover" && (
+          <CoverButton className="mini-button" dir={dir} artist={analysis.artist} title={analysis.title} disabled={busy}
+                       onOpen={() => onNotice(null)} onApplied={() => void changed(t("coverSaved"))} />
+        )}
         {kind === "video" && path && (
           <button className="mini-button" disabled={busy || !previewed} title={previewed ? t("frameHint") : t("frameNeedsPreview")}
                   onClick={() => { videoRef.current?.pause(); setFrameAt(videoRef.current?.currentTime ?? 0); }}>

@@ -4,6 +4,33 @@ All notable changes to USKMaker. *(Português: [CHANGELOG.md](CHANGELOG.md))*
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Pride Versioning 0.3.0](https://pridever.org/) (`PROUD.DEFAULT.SHAME`).
 
+## [2.18.1] - 2026-12-30
+
+Windows fix: an AI environment created before v2.15.2 is now detected and repaired by the setup.
+
+### Fixed
+
+- **Windows: an AI environment without the Visual C++ DLLs no longer shows as ready.** An environment created before v2.15.2 passed the startup check and only broke during generation (`libtorchaudio.pyd (or one of its dependencies)`). The startup check now looks for `vcomp140.dll`, `msvcp140.dll` and `msvcp140_1.dll` and, if one is missing, asks to run the setup again, which installs them.
+
+## [2.18.0] - 2026-12-29
+
+macOS (Apple Silicon) support, Polish interface, cover picker dialog, and improvements to lyrics search and YouTube link validation.
+
+### Added
+
+- **Get cover** in the queue, in Review and in the package panel: pick an image from YouTube, iTunes or Deezer, paste a link or use a file. It becomes the cover and the background, and the notes do not change. The automatic search also checks the iTunes store of the song language and, with no cover at all, uses the video thumbnail.
+- **Search Tekstowo / Letras**: for Polish and Portuguese songs, a button next to **Search lyrics** opens a search on tekstowo.pl or letras.mus.br in the browser. The language comes from the lyrics or the title; when they do not tell, the chosen one counts.
+- **Polish interface**: **PL** button next to PT and EN, including the error messages. The technical log stays in English.
+- **Search lyrics** retries without the extras in the title ("(Official Video)", "feat.") when the exact query finds nothing, and lists **other versions of the lyrics** to choose from. Timings are only used when the artist and the duration match.
+- **macOS (Apple Silicon)**, built from source: `setup-sidecar.sh` sets up the AI environment, vocal separation runs on the Apple GPU (Metal/MPS) with fallback to CPU, and Tauri builds a `.app` with icon and microphone permission. Microphone and MIDI keyboard still to be verified. Windows and Linux are unchanged.
+
+### Fixed
+
+- A YouTube **search, playlist or channel** link is refused right away, with a note to use the video link. Before, yt-dlp downloaded every result and the queue never moved on.
+- **Polish** lyrics are split into syllables with the Polish dictionary instead of the Portuguese one ("dzi-siaj", not "dzi-si-aj"): 71 of 75 hand-split words match, up from 24.
+- **Review**: a confirmed note no longer counts as doubtful because of a pitch jump, so the counter can reach zero.
+- **Review**: **Confirm line** also works with no note selected: it takes the line under the playback cursor.
+
 ## [2.17.0] - 2026-12-27
 
 Interface reviewed after a first-time user evaluation: grouped options, accessible help and labels, Review opening at a suspect line and GAP from the first sung note.

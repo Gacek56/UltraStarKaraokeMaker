@@ -26,3 +26,10 @@ test("a jump written in the score is not suspicious", () => {
   notes[2].source = "score";
   assert.equal(isPitchOutlier(notes, 2, false), false);
 });
+
+test("a jump the user confirmed leaves the doubtful list", () => {
+  const notes = [note(0, 1), note(7, 1), note(0, 1)];
+  assert.equal(isPitchOutlier(notes, 1, false), true);
+  notes[1].source = "confirmed";
+  assert.equal(isPitchOutlier(notes, 1, false), false);
+});
